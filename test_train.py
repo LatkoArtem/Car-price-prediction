@@ -116,7 +116,7 @@ class WholeRun(unittest.TestCase):
         self.assertTrue((sent['price'] > 0).all())
         self.assertGreater(metrics.loc[('out-of-fold', 'CatBoost classifier'), 'auc'], .5)
         for scoring in ('out-of-fold', 'unseen'):
-            self.assertLess(metrics.loc[(scoring, 'Ridge stack'), 'log_rmse'], metrics.loc[('no model', 'Median price for every car'), 'log_rmse'])
+            self.assertLess(metrics.loc[(scoring, 'Ridge blend'), 'log_rmse'], metrics.loc[('no model', 'Median price for every car'), 'log_rmse'])
 
 
 class SavedNumbers(unittest.TestCase):
