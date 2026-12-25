@@ -1,0 +1,12 @@
+__pycache__/
+.venv/
+.ipynb_checkpoints/
+.omc/
+catboost_info/
+
+# Kaggle data and results of a run. The saved ones are in results/.
+/out/
+/data/
+/playground-series-s4e9*
+used_cars.csv
+submission.csv

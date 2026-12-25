@@ -1,0 +1,18 @@
+what,metric,value,in,cell
+Training and public rows together,rows,192542,3,3
+After removing repeats,rows,192428,9,14
+Competition test file,rows,125690,33,30
+Features before stage one,features,16,7,11
+"Expensive car, from",price USD,"99,250",7,11
+Cross-validation,folds,10,7,11
+Cross-validation,bags,3,7,11
+CatBoost classifier,OOF AUC,0.8877,8,13
+LGBM5,OOF RMSE USD,73441.26,17,19
+LGBM5,OOF MAE USD,16897.67,17,19
+LGBM1,OOF RMSE USD,73561.18,12,20
+CatBoost,OOF RMSE USD,73358.82,18,21
+Ridge stack,OOF RMSE USD,73225.27,31,23
+Ridge stack,OOF MAE USD,16937.70,31,23
+LGBM5,Ridge weight,0.6785,31,23
+LGBM1,Ridge weight,0.1876,31,23
+CatBoost,Ridge weight,0.1575,31,23
