@@ -19,10 +19,11 @@ These are the saved outputs of the original run on Kaggle in [car-pred.ipynb](ca
 
 ```mermaid
 flowchart LR
-  A["Listing<br/>11 fields"]:::warm --> B["Features<br/>16, most from text"]:::soft --> C["Stage one<br/>is it under $99,250?"]:::soft --> D["Stage two<br/>2 LightGBM, 1 CatBoost"]:::soft --> E["Price<br/>Ridge blends three"]:::cool
+  A["Listing<br/>11 fields"]:::warm --> B["Features<br/>16, most from text"]:::soft --> C["Stage one<br/>is it under $99,250?"]:::soft --> D["Stage two<br/>2 LightGBM, 1 CatBoost"]:::soft --> E["Price<br/>Ridge blends three"]:::cool ~~~ F[" "]:::gap
   classDef warm fill:#0C0F18,stroke:#FF4A1C,color:#F4F6FF
   classDef soft fill:#0C0F18,stroke:#FFB35C,color:#F4F6FF
   classDef cool fill:#0C0F18,stroke:#2F6BFF,color:#F4F6FF
+  classDef gap fill:none,stroke:none
 ```
 
 A few cars cost many times more than the rest. So a CatBoost classifier first estimates the probability that a car is not one of them, which here means a price under $99,250: the third quartile plus 1.5 interquartile ranges. That probability becomes one more feature, `price_is_low_feat`, for three regressors that learn the logarithm of the price. For a training car it always comes from a classifier that was not trained on that car. Ridge regression then blends the three.
@@ -73,7 +74,7 @@ pip install -r requirements.txt
 python train.py --folds 5 --bags 1
 ```
 
-It downloads the [Used Car Price Prediction Dataset](https://www.kaggle.com/datasets/taeefnajib/used-car-price-prediction-dataset) by Taeef Najib (4,009 cars, CC BY 4.0), trains 20 models and writes the tables to `out/`. That took 10 minutes on a busy 12-thread laptop CPU. Adding `--nested 5`, which fills the last two columns above, repeats the work five more times. If the download fails, save `used_cars.csv` from that page and add `--data used_cars.csv`. All options: `python train.py --help`.
+It downloads the [Used Car Price Prediction Dataset](https://www.kaggle.com/datasets/taeefnajib/used-car-price-prediction-dataset) by Taeef Najib (4,009 cars, CC BY 4.0), trains 20 models and writes the tables to `out/`. That took 10 minutes on a busy 12-thread laptop CPU ([output](results/public/run.txt)). Adding `--nested 5`, which fills the last two columns above, repeats the work five more times. If the download fails, save `used_cars.csv` from that page and add `--data used_cars.csv`. All options: `python train.py --help`.
 
 Tests use made-up cars and take a few seconds. They also run the feature cells of the notebook and check that `train.py` builds the same features:
 

@@ -1,0 +1,21 @@
+$ time python train.py --folds 5 --bags 1      # Windows 11, 12-thread laptop CPU, other work running
+4,009 cars with a price, 0 without. 5 folds x 1 bags on cpu.
+  stage one, CatBoost classifier: 5 models trained
+  LGBM5: 5 models trained
+  LGBM1: 5 models trained
+  CatBoost: 5 models trained
+4,009 cars after removing repeats. Expensive means $99,175 or more: 244 cars.
+Ridge weights: LGBM5 0.3270, LGBM1 0.6429, CatBoost 0.0700
+    scoring                      model     rmse      mae  median_error_pct  log_rmse    auc
+out-of-fold        CatBoost classifier                                               0.9854
+out-of-fold                      LGBM5 64717.61 10098.97              14.2    0.3002       
+out-of-fold                      LGBM1 64509.55  9945.52              13.7    0.2949       
+out-of-fold                   CatBoost 65415.99 11321.87              16.4    0.3333       
+out-of-fold                Ridge blend 64124.44  9868.00              13.6    0.2914       
+   no model Median price for every car 79859.30 27040.10              48.3    0.8509       
+Squared error of the blend in its worst cars: worst 1 52%, worst 2 73%, worst 3 87%, worst 5 88%, worst 10 92%, worst 20 95%, worst 50 97%
+Saved to out
+
+real	10m36.673s
+user	0m0.789s
+sys	0m1.055s
