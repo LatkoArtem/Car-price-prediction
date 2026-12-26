@@ -1,0 +1,12 @@
+scoring,model,rmse,mae,median_error_pct,log_rmse,auc
+out-of-fold,CatBoost classifier,,,,,0.9854
+out-of-fold,LGBM5,64717.61,10098.97,14.2,0.3002,
+out-of-fold,LGBM1,64509.55,9945.52,13.7,0.2949,
+out-of-fold,CatBoost,65415.99,11321.87,16.4,0.3333,
+out-of-fold,Ridge blend,64124.44,9868.0,13.6,0.2914,
+unseen,CatBoost classifier,,,,,0.9839
+unseen,LGBM5,64648.2,9953.37,13.6,0.2947,
+unseen,LGBM1,64508.34,9789.52,13.3,0.2893,
+unseen,CatBoost,65403.73,11210.27,16.1,0.3263,
+unseen,Ridge blend,64153.23,9763.29,13.3,0.2877,
+no model,Median price for every car,79859.3,27040.1,48.3,0.8509,
