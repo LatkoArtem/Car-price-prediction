@@ -7,26 +7,38 @@
 
 Predicts the price of a used car from its listing: brand, model, year, mileage, engine, gearbox, colours and history. Made for the Kaggle competition [Regression of Used Car Prices](https://www.kaggle.com/competitions/playground-series-s4e9). A small public dataset is enough to run it, without an account.
 
-| **$73,225** | **0.8877** | **192,428** |
+| **13.6%** | **$73,225** | **192,428** |
 |---|---|---|
-| RMSE of the final blend, cross-validation | AUC of the first stage, cross-validation | cars in training |
+| median error on the public dataset, 48.3% if every car gets the median price | RMSE in the original run on Kaggle, cross-validation | cars in the original run |
 
-These are the saved outputs of the original run on Kaggle in [car-pred.ipynb](car-pred.ipynb). [results/notebook.csv](results/notebook.csv) lists every number with its cell. The author's private leaderboard score is 63,159.07806. Nothing in this repository can confirm it, and it is measured on other cars, so do not compare the two.
+The first number is from a run you can repeat, [results/public/metrics.csv](results/public/metrics.csv). The other two are saved outputs of [car-pred.ipynb](car-pred.ipynb), and [results/notebook.csv](results/notebook.csv) lists each with its cell. RMSE counts large misses most. On the public dataset three very expensive cars out of 4,009 make 87% of the squared error, so it says little about an ordinary car.
 
 <img src="assets/divider.webp" alt="" width="100%">
+
+## What it predicts
+
+| Car | Price | Prediction | Error |
+|---|---|---|---|
+| Mercedes-Benz AMG, 2020, 6,600 miles | $128,900 | $121,198 | 6.0% |
+| Chevrolet Tahoe, 2021, 41,050 miles | $62,900 | $54,324 | 13.6% |
+| RAM 1500, 2021, 70,968 miles | $34,000 | $42,607 | 25.3% |
+
+These are ordinary cars of the public dataset, not the best ones: a quarter of all predictions is closer than the first, half is closer than the second, and a quarter is further off than the third. The three models that made each price were not trained on that car. [results/public/typical_cars.csv](results/public/typical_cars.csv)
 
 ## How it works
 
 ```mermaid
 flowchart LR
-  A["Listing<br/>11 fields"]:::warm --> B["Features<br/>16, most from text"]:::soft --> C["Stage one<br/>is it under $99,250?"]:::soft --> D["Stage two<br/>2 LightGBM, 1 CatBoost"]:::soft --> E["Price<br/>Ridge blends three"]:::cool ~~~ F[" "]:::gap
+  A["Listing"]:::warm --> B["Features"]:::soft --> C["Cheap?"]:::soft --> D["3 models"]:::soft --> E["Price"]:::cool ~~~ F[" "]:::gap
   classDef warm fill:#0C0F18,stroke:#FF4A1C,color:#F4F6FF
   classDef soft fill:#0C0F18,stroke:#FFB35C,color:#F4F6FF
   classDef cool fill:#0C0F18,stroke:#2F6BFF,color:#F4F6FF
   classDef gap fill:none,stroke:none
 ```
 
-A few cars cost many times more than the rest. So a CatBoost classifier first estimates the probability that a car is not one of them, which here means a price under $99,250: the third quartile plus 1.5 interquartile ranges. That probability becomes one more feature, `price_is_low_feat`, for three regressors that learn the logarithm of the price. For a training car it always comes from a classifier that was not trained on that car. Ridge regression then blends the three.
+A listing has 11 fields. They become 16 features, half of them read from free text such as `300.0HP 3.7L V6 Cylinder Engine`.
+
+A few cars cost many times more than the rest. So a CatBoost classifier first estimates the probability that the price is under $99,250, the third quartile plus 1.5 interquartile ranges. That probability becomes one more feature, `price_is_low_feat`, for three regressors that learn the logarithm of the price: two LightGBM models and one CatBoost. Every car gets it from classifiers that were not trained on that car. Ridge regression then blends the three.
 
 ## Three cars out of 4,009 make 87% of the squared error
 
@@ -38,6 +50,8 @@ The worst one is listed for $2,954,083 and the model says $20,247. RMSE mostly m
 
 ## Results
 
+LGBM5 and LGBM1 are two LightGBM models with different parameters: the first gets brand, model and the other categories as numbers, the second as categories. A bag is one repeat of all folds with another seed.
+
 **Original run**, competition and public data together, 10 folds x 3 bags:
 
 | Model | RMSE, $ | MAE, $ | Weight in the blend | Cell |
@@ -47,7 +61,7 @@ The worst one is listed for $2,954,083 and the model says $20,247. RMSE mostly m
 | CatBoost | 73,358.82 | not printed | 0.1575 | In [18] |
 | **Ridge blend** | **73,225.27** | **16,937.70** | | In [31] |
 
-The blend is 0.2% better than CatBoost alone, and its MAE is slightly worse than that of LGBM5. The three models make almost the same predictions, with correlations from 0.9913 to 0.9963 (chart under In [25]), so there is little to gain from mixing them.
+The blend is 0.2% better than CatBoost alone, and its MAE is slightly worse than that of LGBM5. The three models make almost the same predictions, with correlations from 0.9913 to 0.9963 (chart under In [25]), so there is little to gain from mixing them. The first stage has an AUC of 0.8877 (In [8]). That is the chance that a random car under $99,250 gets a higher probability than a random car above it.
 
 **Run you can repeat**, public dataset only, 5 folds x 1 bag, [results/public/metrics.csv](results/public/metrics.csv):
 
@@ -76,7 +90,7 @@ python train.py --folds 5 --bags 1
 
 It downloads the [Used Car Price Prediction Dataset](https://www.kaggle.com/datasets/taeefnajib/used-car-price-prediction-dataset) by Taeef Najib (4,009 cars, CC BY 4.0), trains 20 models and writes the tables to `out/`. That took 10 minutes on a busy 12-thread laptop CPU ([output](results/public/run.txt)). Adding `--nested 5`, which fills the last two columns above, repeats the work five more times. If the download fails, save `used_cars.csv` from that page and add `--data used_cars.csv`. All options: `python train.py --help`.
 
-Tests use made-up cars and take a few seconds. They also run the feature cells of the notebook and check that `train.py` builds the same features:
+Tests use made-up cars and take less than a minute. They also run the feature cells of the notebook and check that `train.py` builds the same features:
 
 ```bash
 python -m unittest -v
@@ -86,16 +100,17 @@ python -m unittest -v
 
 ```bash
 pip install kaggle
+kaggle auth login              # opens a browser, asks you to sign in
 kaggle competitions download -c playground-series-s4e9
 python -m zipfile -e playground-series-s4e9.zip playground-series-s4e9
 python train.py --competition playground-series-s4e9 --device gpu      # writes out/submission.csv
 ```
 
-This command has been checked only on made-up files of the same format, not on the real ones. `--device gpu` needs an NVIDIA card. On the small dataset it was slower than the CPU.
+The tests run `--competition` on made-up files of the same format, on the CPU. The real files have not been tried, so it is not known how long they take. `--device gpu` needs an NVIDIA card and moves only CatBoost to it. On the small dataset it does not pay off: two folds took 18 minutes with an RTX 3050 and 6 minutes without it ([output](results/public/gpu.txt)).
 
 ## How the script differs from the notebook
 
-The notebook is kept as a record of the original run. "Run All" stops at In [10], a cell with the stray word `fffj`, and the paths work only on Kaggle. `train.py` has the same features and model parameters, and repairs four things, so its numbers on the full data will not be exactly the same:
+The notebook is kept as a record of the original run. Its comments and printed text are in Ukrainian, and one printed line says four models where there are three. "Run All" stops at In [10], a cell with the stray word `fffj`, and the paths work only on Kaggle. `train.py` has the same features and model parameters, and repairs four things, so its numbers on the full data will not be exactly the same:
 
 - The age of a car was counted from 2024 for training and from 2025 for the test file.
 - Categories for LGBM5 were numbered separately in the test file, so one number could mean two brands.
@@ -104,7 +119,8 @@ The notebook is kept as a record of the original run. "Run All" stops at In [10]
 
 ## What it does not do yet
 
-- **The cross-validation is not fully clean.** Ridge is trained and scored on the same predictions. Early stopping looks at the fold that is then scored. The probability for a training car comes from a classifier that has seen prices from the scored fold. On the public dataset this changed little: the blend has an RMSE of 64,124 this way and 64,153 on unseen cars. On the competition data it was not measured.
+- **The cross-validation is not fully clean.** Ridge is trained and scored on the same predictions. Early stopping looks at the fold that is then scored. The stage-one probabilities used to train the regressors come from classifiers that also saw prices from the scored fold, so a little information can leak. On the public dataset this changed little: the blend has an RMSE of 64,124 this way and 64,153 on unseen cars. On the competition data it was not measured.
+- **There is no command that prices a single listing.** New cars are priced only in bulk, from a file in the format of the competition's `test.csv`.
 - **It is not known how much the first stage helps.** There is no saved run without it.
 - **The search for parameters cannot be repeated from here.** The Optuna code is in In [16], commented out, without its results. It scored the regressors on one fold.
 - **It misses rare expensive cars** and gives one number, without a range.
