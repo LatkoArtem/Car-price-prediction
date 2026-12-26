@@ -1,4 +1,4 @@
-"""python -m unittest -v        No Kaggle data needed: the cars here are made up. Takes a few seconds.
+"""python -m unittest -v        No Kaggle data needed: the cars here are made up. Takes less than a minute.
 
 Set USED_CARS=path/to/used_cars.csv to compare the features on the real public file too.
 """
@@ -97,6 +97,76 @@ class NewRows(unittest.TestCase):
         X_codes, new_codes = train.to_codes(X, new)
         self.assertEqual(new_codes['brand'].tolist(), [2, 0, 0, 1])
         self.assertEqual(X_codes['brand'].tolist(), [2] * 5 + [1] * 6 + [0])
+
+
+class Model:
+    """Stands in for the real models. It tells cars apart by mileage and refuses to score a car it was trained on."""
+    def __init__(self, seed, device, threads):
+        pass
+
+    def fit(self, X, y, eval_set):
+        self.trained_on = set(X['milage_mi'])
+        return self
+
+    def check(self, X):
+        assert self.trained_on.isdisjoint(X['milage_mi']), 'scored a car from its own training data'
+        return X['milage_mi'].to_numpy()
+
+
+class Classifier(Model):
+    def predict_proba(self, X):
+        p = self.check(X) % 100 / 100
+        return np.column_stack([1 - p, p])
+
+
+class Regressor(Model):
+    def fit(self, X, y, eval_set):
+        np.testing.assert_allclose(X['price_is_low_feat'], X['milage_mi'] % 100 / 100)
+        return super().fit(X, y, eval_set)
+
+    def predict(self, X):
+        np.testing.assert_allclose(X['price_is_low_feat'], X['milage_mi'] % 100 / 100)
+        return 9 + self.check(X) * self.step % 11 / 10
+
+
+@mock.patch.multiple(train, classifier=Classifier, **{name: type(name, (Regressor,), {'step': step}) for name, step in (('lgbm5', 2), ('lgbm1', 3), ('catboost', 5))})
+class HonestScores(unittest.TestCase):
+    """No car may be scored by a model that was trained on it."""
+    cars = competition(cars(200, 6), range(200)).drop(columns='id').assign(milage=range(200))
+
+    def test_cross_validation(self):
+        result = train.run(self.cars[:150], self.cars[150:], folds=3, bags=2)
+        self.assertEqual(result['cars']['milage_mi'].tolist(), list(range(150)))
+        for part in ('oof', 'new'):
+            logs = np.log1p(result[part])
+            np.testing.assert_allclose(logs['LGBM5'], 9 + (np.arange(150) if part == 'oof' else np.arange(150, 200)) * 2 % 11 / 10)
+            blend = sum(weight * logs[name] for name, weight in result['weights'].items())
+            self.assertAlmostEqual(np.ptp(logs['Ridge blend'] - blend), 0)
+        self.assertEqual(len({round(w, 6) for w in result['weights'].values()}), 3)
+
+    def test_unseen_cars(self):
+        unseen = train.nested(self.cars, 4, 3, 1, 'cpu', lambda text: None)
+        self.assertEqual(unseen.index.tolist(), self.cars.index.tolist())
+        np.testing.assert_allclose(unseen['price_is_low_feat'], self.cars['milage'] % 100 / 100)
+
+
+class Scores(unittest.TestCase):
+    price, p = pd.Series([100, 200, 400, 1000]), pd.Series([110., 200., 300., 400.])
+
+    def test_errors(self):
+        got = train.errors(self.price, self.p)
+        self.assertAlmostEqual(got['rmse'], (370_100 / 4) ** .5)
+        self.assertAlmostEqual(got['mae'], 710 / 4)
+        self.assertAlmostEqual(got['median_error_pct'], (10 + 25) / 2)
+        self.assertAlmostEqual(got['log_rmse'], (np.log(np.array([111 / 101, 1, 301 / 401, 401 / 1001])) ** 2).mean() ** .5)
+
+    def test_worst_cars(self):
+        got = train.worst_cars(self.price, self.p)
+        self.assertEqual(got.values.tolist(), [[1, .9727, 1000, 400], [2, .9997, 400, 300], [3, 1, 100, 110]])
+
+    def test_typical_cars(self):
+        got = train.typical_cars(pd.DataFrame({'brand': list('abcd')}), self.price, self.p)
+        self.assertEqual(got.values.tolist(), [['a', 100, 110, 10], ['c', 400, 300, 25], ['d', 1000, 400, 60]])
 
 
 class WholeRun(unittest.TestCase):

@@ -230,7 +230,8 @@ def run(train, new, folds, bags, device='cpu', log=lambda text: None):
     out['Ridge blend'] = ridge.predict(out) if len(out) else []
     dollars = lambda d: np.expm1(d).clip(lower=0)
     return {'price': price, 'oof': dollars(oof).assign(price_is_low_feat=p), 'new': dollars(out).assign(price_is_low_feat=p_new),
-            'weights': dict(zip(parts, ridge.coef_)), 'expensive_from': expensive_from(price)}
+            'weights': dict(zip(parts, ridge.coef_)), 'expensive_from': expensive_from(price),
+            'cars': X[['brand', 'model_base', 'model_year', 'milage_mi']]}
 
 
 # ------------------------------------------------------------------------------------------------ scores
@@ -250,6 +251,13 @@ def worst_cars(price, p):
     return pd.DataFrame([{'worst_cars': n, 'share_of_squared_error': round(part.iloc[n - 1] / part.iloc[-1], 4),
                           'price': price[part.index[n - 1]], 'predicted': round(p[part.index[n - 1]])}
                          for n in (1, 2, 3, 5, 10, 20, 50) if n <= len(part)])
+
+
+def typical_cars(cars, price, p):
+    """Three ordinary predictions: 25%, 50% and 75% of all cars have a smaller error than these."""
+    error = (abs(p - price) / price * 100).sort_values(kind='stable')
+    at = error.index[[len(error) * quarter // 4 for quarter in (1, 2, 3)]]
+    return cars.loc[at].assign(price=price[at], predicted=p[at].round().astype(int), error_pct=error[at].round(1))
 
 
 def nested(train, outer, folds, bags, device, log):
@@ -297,11 +305,14 @@ def main():
     table.to_csv(a.out / 'metrics.csv', index=False, lineterminator='\n')
     worst = worst_cars(price, result['oof']['Ridge blend'])
     worst.to_csv(a.out / 'worst_cars.csv', index=False, lineterminator='\n')
-    result['oof'].assign(price=price).round(4).to_csv(a.out / 'oof.csv', index=False, lineterminator='\n')
+    typical = typical_cars(result['cars'], price, result['oof']['Ridge blend'])
+    typical.to_csv(a.out / 'typical_cars.csv', index=False, lineterminator='\n')
+    result['cars'].join(result['oof']).assign(price=price).round(4).to_csv(a.out / 'oof.csv', index=False, lineterminator='\n')
     if a.competition:
         pd.DataFrame({'id': test['id'], 'price': result['new']['Ridge blend']}).to_csv(a.out / 'submission.csv', index=False, lineterminator='\n')
     say(table.to_string(index=False, na_rep=''))
     say('Squared error of the blend in its worst cars: ' + ', '.join(f'worst {n} {s:.0%}' for n, s in zip(worst['worst_cars'], worst['share_of_squared_error'])))
+    say(typical.to_string(index=False))
     say(f'Saved to {a.out}')
 
 
