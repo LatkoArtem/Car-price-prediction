@@ -30,19 +30,25 @@ def cars(n, seed=0):
     """Made-up rows in the format of used_cars.csv, with the same kinds of gaps and spellings."""
     r = np.random.default_rng(seed)
     pick = lambda *options: r.choice(np.array(options, dtype=object), n)
-    year, miles, hp = r.integers(1998, 2025, n), r.integers(100, 200_000, n), r.integers(90, 700, n)
+    year, miles = r.integers(1998, 2025, n), r.integers(100, 200_000, n)
+    hp = (300 + 40 * r.standard_cauchy(n)).clip(60, 1500).astype(int)      # a few are far from the rest on both sides
     brand = pick('Ford', 'BMW', 'Bentley', 'GMC', 'Tesla', 'Kia', 'smart')
     price = (2000 + hp * 90 * np.exp((year - 2024) / 9) * r.lognormal(0, .25, n) * np.where(brand == 'Bentley', 5, 1)).astype(int)
     engine = pick('{}.0HP 3.7L V6 Cylinder Engine Gasoline Fuel', '{}.0HP 2.0L 4 Cylinder Engine', '3.5 Liter DOHC', 'Electric Motor', '–',
-                  '{}.0HP Electric Motor Electric Fuel System', '6.2L V8 16V GDI OHV Supercharged', '{}.0HP 6.0L W12 Engine')
-    return pd.DataFrame({
+                  '{}.0HP Electric Motor Electric Fuel System', '6.2L V8 16V GDI OHV Supercharged', '{}.0HP 6.0L W12 Engine',
+                  '2.0L I4 16V GDI DOHC Turbo', '3.8L H6 24V GDI DOHC Twin Turbo', '{}.0HP 6.0L 12 Cylinder Engine')
+    df = pd.DataFrame({
         'brand': brand, 'model': pick('F-150 XLT', 'M3 Base M3', 'Flying Spur', 'x5', '4Runner', 'É-tron'),
         'model_year': year, 'milage': [f'{m:,} mi.' for m in miles], 'fuel_type': pick('Gasoline', 'E85 Flex Fuel', '–', 'not supported', np.nan),
         'engine': [e.format(h) for e, h in zip(engine, hp)],
         'transmission': pick('6-Speed A/T', '8-Speed Automatic', '6 Speed MT', 'M/T', 'A/T', 'Single-Speed Fixed Gear', '7-Speed DCT Automatic', '–', '2', 'F',
-                             '10-Speed Automatic', 'Transmission w/Dual Shift Mode', 'Manual, 6-Spd', '6 Speed At/Mt', '9G-TRONIC'),
+                             '10-Speed Automatic', 'Transmission w/Dual Shift Mode', 'Manual, 6-Spd', '6 Speed At/Mt', '9G-TRONIC', 'Automatic, 8-Spd', '7-Speed Manual', 'CVT Transmission'),
         'ext_col': pick('Black', 'Agate Grey Metallic', 'Santorini Black', 'Carpathian', 'Tan', '–'), 'int_col': pick('Black', 'Ebony.', 'Ice / Red', 'Parchment', '–', 'Blk'),
         'accident': pick('None reported', 'At least 1 accident or damage reported', np.nan), 'clean_title': pick('Yes', np.nan), 'price': [f'${p:,}' for p in price]})
+    # Rare brands: one has nothing to fill its gaps with, the other has two equally common numbers of gears.
+    df.loc[0, ['brand', 'engine', 'transmission']] = 'Fisker', '–', '–'
+    df.loc[1:3, 'brand'], df.loc[1:3, 'transmission'] = 'Saab', ['8-Speed A/T', '6-Speed A/T', 'A/T']
+    return df
 
 
 def competition(df, ids):
@@ -73,6 +79,13 @@ class SameAsNotebook(unittest.TestCase):
             np.testing.assert_allclose(X[col].astype(float), ns['X'][col].astype(float), err_msg=col)
         for col in train.CATEGORICAL:
             same(X[col], ns['X'][col].astype(str), col)
+        # The word lists too, because no set of cars has every word. The order of colours matters: the first one found wins.
+        self.assertEqual(train.TRANSMISSION, ns['replacements'])
+        self.assertIn(f"r'{train.AUTOMATIC}'", ''.join(CELLS[5]['source']))
+        self.assertEqual(list(train.EXTERIOR.items()), [(word, color.lower()) for word, color in ns['color_map'].items()])
+        self.assertEqual(list(train.INTERIOR.items()), [(word, color.capitalize()) for color, words in ns['color_keywords'].items() for word in words])
+        tiers = {3: ns['ultra_luxury_brands'], 2: ns['luxury_brands'], 1: ns['premium_brands']}
+        self.assertEqual(train.BRAND_TIER, {brand: tier for tier, brands in tiers.items() for brand in brands})
 
     def test_made_up_cars(self):
         raw = cars(1500)
@@ -86,6 +99,7 @@ class SameAsNotebook(unittest.TestCase):
 class NewRows(unittest.TestCase):
     def test_new_rows_do_not_change_training_rows(self):
         a, b = (competition(cars(n, seed), range(n)).drop(columns='id') for n, seed in ((400, 1), (200, 2)))
+        b.loc[50:, 'transmission'] = '5-Speed A/T'      # the most common number of gears must stay that of the training rows
         alone, _, _ = train.prepare(a, b.head(0))
         together, _, new = train.prepare(a, b)
         pd.testing.assert_frame_equal(alone, together)
