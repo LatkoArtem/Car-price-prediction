@@ -98,12 +98,12 @@ class SameAsNotebook(unittest.TestCase):
 
 class NewRows(unittest.TestCase):
     def test_new_rows_do_not_change_training_rows(self):
-        a, b = (competition(cars(n, seed), range(n)).drop(columns='id') for n, seed in ((400, 1), (200, 2)))
-        b.loc[50:, 'transmission'] = '5-Speed A/T'      # the most common number of gears must stay that of the training rows
+        a, b = (competition(cars(n, seed), range(n)).drop(columns='id') for n, seed in ((200, 1), (400, 2)))
+        b.loc[200:, ['engine', 'transmission']] = '5.2L V10', '5-Speed A/T'      # so all cars together have other most common values
         alone, _, _ = train.prepare(a, b.head(0))
         together, _, new = train.prepare(a, b)
         pd.testing.assert_frame_equal(alone, together)
-        self.assertEqual(len(new), 200)
+        self.assertEqual(len(new), 400)
         self.assertFalse(new.isna().any().any())
 
     def test_new_rows_use_training_codes(self):
