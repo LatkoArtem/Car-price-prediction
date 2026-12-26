@@ -20,7 +20,7 @@ from sklearn.linear_model import RidgeCV
 from sklearn.metrics import mean_absolute_error, roc_auc_score, root_mean_squared_error
 from sklearn.model_selection import StratifiedKFold
 
-# 4,009 cars, CC BY 4.0, downloads without an account. The notebook used the same version.
+# 4,009 cars, real and synthetic mixed, CC BY 4.0, downloads without an account. The notebook used the same version.
 PUBLIC_DATA = ('https://www.kaggle.com/api/v1/datasets/download/'
                'taeefnajib/used-car-price-prediction-dataset?datasetVersionNumber=1')
 SEED = 42

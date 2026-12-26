@@ -2,6 +2,7 @@ what,metric,value,in,cell
 Training and public rows together,rows,192542,3,3
 After removing repeats,rows,192428,9,14
 Competition test file,rows,125690,33,30
+"Competition test file, first id: as many training rows come before it",id,188533,33,30
 Features before stage one,features,16,7,11
 "Expensive car, from",price USD,"99,250",7,11
 Cross-validation,folds,10,7,11

@@ -9,9 +9,11 @@ Predicts the price of a used car from its listing: brand, model, year, mileage, 
 
 | **13.6%** | **$73,225** | **192,428** |
 |---|---|---|
-| median error on the public dataset, 48.3% if every car gets the median price | RMSE in the original run on Kaggle, cross-validation | cars in the original run |
+| median error on the public dataset, 48.3% if every car gets the median price | RMSE in the original run on Kaggle, cross-validation | rows in the original run, about 98% of them synthetic |
 
 The first number is from a run you can repeat, [results/public/metrics.csv](results/public/metrics.csv). The other two are saved outputs of [car-pred.ipynb](car-pred.ipynb), and [results/notebook.csv](results/notebook.csv) lists each with its cell. RMSE counts large misses most. On the public dataset 87% of the squared error comes from three cars out of 4,009: two supercars and one listing whose price is most likely wrong. So RMSE says little about an ordinary car.
+
+**Most cars in the original run are not real listings.** Kaggle [generated the competition rows](https://www.kaggle.com/competitions/playground-series-s4e9/data) with a deep learning model trained on the public dataset. That is 188,533 of 192,542 rows, counted before repeats were removed. The other 4,009 are the public dataset itself, and [its author says](https://www.kaggle.com/datasets/taeefnajib/used-car-price-prediction-dataset) that it mixes real and synthetic cars, without marking which are which. How well the model does on real listings alone has not been checked.
 
 <img src="assets/divider.webp" alt="" width="100%">
 
@@ -46,7 +48,7 @@ A few cars cost many times more than the rest. So a CatBoost classifier first es
 
 Share of the whole squared error, %, in the 1, 2, 3, 5, 10, 20 and 50 worst predictions. Public dataset, [results/public/worst_cars.csv](results/public/worst_cars.csv). The steps on the axis are not to scale.
 
-**The first one is most likely a wrong price in the dataset.** It is a Maserati Quattroporte of 2005 with 32,000 miles, listed for $2,954,083. Two such cars of 2006 are listed for $16,500 and $18,000 ([all Quattroportes](results/public/quattroporte.txt)), and the model says $20,247. Without this one listing the same predictions have an RMSE of 44,333 instead of 64,124. It stays in the data, as in the original run, and a run with it removed has not been made.
+**The first one is most likely a wrong price in the dataset.** It is a Maserati Quattroporte of 2005 with 32,000 miles, listed for $2,954,083. Two such cars of 2006 are listed for $16,500 and $18,000 ([all Quattroportes](results/public/quattroporte.txt)), and the model says $20,247. Without this one listing the same predictions have an RMSE of 44,333 instead of 64,124. The dataset does not say whether this row is real or synthetic. It stays in the data, as in the original run, and a run with it removed has not been made.
 
 The other two are supercars that the model really misses: a Bugatti Veyron for $1,950,995, predicted at $81,900, and a Porsche Carrera GT for $1,599,000, predicted at $126,529. RMSE mostly measures these three. For half of the cars the prediction is within 13.6% of the price.
 
@@ -54,7 +56,7 @@ The other two are supercars that the model really misses: a Bugatti Veyron for $
 
 LGBM5 and LGBM1 are two LightGBM models with different parameters: the first gets brand, model and the other categories as numbers, the second as categories. A bag is one repeat of all folds with another seed.
 
-**Original run**, competition and public data together, 10 folds x 3 bags:
+**Original run**, competition and public data together, 192,428 rows, about 98% of them synthetic, 10 folds x 3 bags:
 
 | Model | RMSE, $ | MAE, $ | Weight in the blend | Cell |
 |---|---|---|---|---|
@@ -90,7 +92,7 @@ pip install -r requirements.txt
 python train.py --folds 5 --bags 1
 ```
 
-It downloads the [Used Car Price Prediction Dataset](https://www.kaggle.com/datasets/taeefnajib/used-car-price-prediction-dataset) by Taeef Najib (4,009 cars, CC BY 4.0), trains 20 models and writes the tables to `out/`. That took 13 minutes on a busy 12-thread laptop CPU ([output](results/public/run.txt)). Adding `--nested 5`, which fills the last two columns above, repeats the work five more times. If the download fails, save `used_cars.csv` from that page and add `--data used_cars.csv`. All options: `python train.py --help`.
+It downloads the [Used Car Price Prediction Dataset](https://www.kaggle.com/datasets/taeefnajib/used-car-price-prediction-dataset) by Taeef Najib (4,009 cars, real and synthetic, CC BY 4.0), trains 20 models and writes the tables to `out/`. That took 13 minutes on a busy 12-thread laptop CPU ([output](results/public/run.txt)). Adding `--nested 5`, which fills the last two columns above, repeats the work five more times. If the download fails, save `used_cars.csv` from that page and add `--data used_cars.csv`. All options: `python train.py --help`.
 
 Tests use made-up cars and take about a minute. They also run the feature cells of the notebook and check that `train.py` builds the same features:
 
@@ -121,10 +123,11 @@ The notebook is kept as a record of the original run. Its comments and printed t
 
 ## What it does not do yet
 
+- **It has not been checked on real listings alone.** The competition rows are generated, and the public dataset mixes real and synthetic cars without marking them. So neither the 13.6% nor the RMSE says how far off the model is on cars that are really for sale.
 - **The cross-validation is not fully clean.** Ridge is trained and scored on the same predictions. Early stopping looks at the fold that is then scored. The stage-one probabilities used to train the regressors come from classifiers that also saw prices from the scored fold, so a little information can leak. On the public dataset this changed little: the blend has an RMSE of 64,124 this way and 64,153 on unseen cars. On the competition data it was not measured.
 - **There is no command that prices a single listing.** New cars are priced only in bulk, from a file in the format of the competition's `test.csv`.
 - **It is not known how much the first stage helps.** There is no saved run without it.
-- **The search for parameters cannot be repeated from here.** The Optuna code is in In [16], commented out, without its results. It scored the regressors on one fold.
+- **The search for parameters cannot be repeated from here.** The Optuna code is in In [16], but the lines that start the search are commented out and its results were not saved. It scores each regressor on one fold only.
 - **It misses rare expensive cars** and gives one number, without a range.
 - Trained models are not published.
 
