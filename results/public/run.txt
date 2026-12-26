@@ -14,8 +14,12 @@ out-of-fold                   CatBoost 65415.99 11321.87              16.4    0.
 out-of-fold                Ridge blend 64124.44  9868.00              13.6    0.2914       
    no model Median price for every car 79859.30 27040.10              48.3    0.8509       
 Squared error of the blend in its worst cars: worst 1 52%, worst 2 73%, worst 3 87%, worst 5 88%, worst 10 92%, worst 20 95%, worst 50 97%
+        brand model_base model_year  milage_mi  price  predicted  error_pct
+Mercedes-Benz        amg       2020       6600 128900     121198        6.0
+    Chevrolet      tahoe       2021      41050  62900      54324       13.6
+          RAM       1500       2021      70968  34000      42607       25.3
 Saved to out
 
-real	10m36.673s
-user	0m0.789s
-sys	0m1.055s
+real	13m24.427s
+user	0m2.011s
+sys	0m4.140s

@@ -17,11 +17,11 @@ The first number is from a run you can repeat, [results/public/metrics.csv](resu
 
 ## What it predicts
 
-| Car | Price | Prediction | Error |
-|---|---|---|---|
-| Mercedes-Benz AMG, 2020, 6,600 miles | $128,900 | $121,198 | 6.0% |
-| Chevrolet Tahoe, 2021, 41,050 miles | $62,900 | $54,324 | 13.6% |
-| RAM 1500, 2021, 70,968 miles | $34,000 | $42,607 | 25.3% |
+| Car | Price | Prediction |
+|---|---|---|
+| Mercedes-Benz AMG, 2020, 6,600 miles | $128,900 | $121,198, off by 6.0% |
+| Chevrolet Tahoe, 2021, 41,050 miles | $62,900 | $54,324, off by 13.6% |
+| RAM 1500, 2021, 70,968 miles | $34,000 | $42,607, off by 25.3% |
 
 These are ordinary cars of the public dataset, not the best ones: a quarter of all predictions is closer than the first, half is closer than the second, and a quarter is further off than the third. The three models that made each price were not trained on that car. [results/public/typical_cars.csv](results/public/typical_cars.csv)
 
@@ -29,7 +29,7 @@ These are ordinary cars of the public dataset, not the best ones: a quarter of a
 
 ```mermaid
 flowchart LR
-  A["Listing"]:::warm --> B["Features"]:::soft --> C["Cheap?"]:::soft --> D["3 models"]:::soft --> E["Price"]:::cool ~~~ F[" "]:::gap
+  A["Listing"]:::warm --> B["16 features"]:::soft --> C["Under $99,250?"]:::soft --> D["3 models"]:::soft --> E["Price"]:::cool ~~~ F[" "]:::gap
   classDef warm fill:#0C0F18,stroke:#FF4A1C,color:#F4F6FF
   classDef soft fill:#0C0F18,stroke:#FFB35C,color:#F4F6FF
   classDef cool fill:#0C0F18,stroke:#2F6BFF,color:#F4F6FF
@@ -88,9 +88,9 @@ pip install -r requirements.txt
 python train.py --folds 5 --bags 1
 ```
 
-It downloads the [Used Car Price Prediction Dataset](https://www.kaggle.com/datasets/taeefnajib/used-car-price-prediction-dataset) by Taeef Najib (4,009 cars, CC BY 4.0), trains 20 models and writes the tables to `out/`. That took 10 minutes on a busy 12-thread laptop CPU ([output](results/public/run.txt)). Adding `--nested 5`, which fills the last two columns above, repeats the work five more times. If the download fails, save `used_cars.csv` from that page and add `--data used_cars.csv`. All options: `python train.py --help`.
+It downloads the [Used Car Price Prediction Dataset](https://www.kaggle.com/datasets/taeefnajib/used-car-price-prediction-dataset) by Taeef Najib (4,009 cars, CC BY 4.0), trains 20 models and writes the tables to `out/`. That took 13 minutes on a busy 12-thread laptop CPU ([output](results/public/run.txt)). Adding `--nested 5`, which fills the last two columns above, repeats the work five more times. If the download fails, save `used_cars.csv` from that page and add `--data used_cars.csv`. All options: `python train.py --help`.
 
-Tests use made-up cars and take less than a minute. They also run the feature cells of the notebook and check that `train.py` builds the same features:
+Tests use made-up cars and take about a minute. They also run the feature cells of the notebook and check that `train.py` builds the same features:
 
 ```bash
 python -m unittest -v

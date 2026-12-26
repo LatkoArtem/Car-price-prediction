@@ -1,4 +1,4 @@
-"""python -m unittest -v        No Kaggle data needed: the cars here are made up. Takes less than a minute.
+"""python -m unittest -v        No Kaggle data needed: the cars here are made up. Takes about a minute.
 
 Set USED_CARS=path/to/used_cars.csv to compare the features on the real public file too.
 """
