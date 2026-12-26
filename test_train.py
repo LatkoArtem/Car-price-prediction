@@ -21,6 +21,7 @@ from sklearn.model_selection import StratifiedKFold
 
 import train
 
+same = np.testing.assert_array_equal      # for long lists: when they differ, assertEqual can take many minutes to describe how
 HERE = Path(__file__).parent
 CELLS = json.loads((HERE / 'car-pred.ipynb').read_text('utf-8'))['cells']
 
@@ -66,12 +67,12 @@ class SameAsNotebook(unittest.TestCase):
         ours = pd.concat([competition(raw[:first], range(first)).drop(columns='id'), competition(raw[first:], range(first, len(raw))).drop(columns='id')], ignore_index=True)
         X, price, _ = train.prepare(ours, ours.head(0))
         ns = notebook(competition(raw[:first], range(first)), raw[first:].reset_index(drop=True))
-        self.assertEqual(price.tolist(), ns['df_model']['price_$'].tolist())
+        same(price, ns['df_model']['price_$'], 'price')
         self.assertAlmostEqual(train.expensive_from(price), ns['upper_bound'])
         for col in train.NUMERICAL:
             np.testing.assert_allclose(X[col].astype(float), ns['X'][col].astype(float), err_msg=col)
         for col in train.CATEGORICAL:
-            self.assertEqual(X[col].tolist(), ns['X'][col].astype(str).tolist(), col)
+            same(X[col], ns['X'][col].astype(str), col)
 
     def test_made_up_cars(self):
         raw = cars(1500)
@@ -136,7 +137,7 @@ class HonestScores(unittest.TestCase):
 
     def test_cross_validation(self):
         result = train.run(self.cars[:150], self.cars[150:], folds=3, bags=2)
-        self.assertEqual(result['cars']['milage_mi'].tolist(), list(range(150)))
+        same(result['cars']['milage_mi'], range(150))
         for part in ('oof', 'new'):
             logs = np.log1p(result[part])
             np.testing.assert_allclose(logs['LGBM5'], 9 + (np.arange(150) if part == 'oof' else np.arange(150, 200)) * 2 % 11 / 10)
@@ -146,7 +147,7 @@ class HonestScores(unittest.TestCase):
 
     def test_unseen_cars(self):
         unseen = train.nested(self.cars, 4, 3, 1, 'cpu', lambda text: None)
-        self.assertEqual(unseen.index.tolist(), self.cars.index.tolist())
+        same(unseen.index, self.cars.index)
         np.testing.assert_allclose(unseen['price_is_low_feat'], self.cars['milage'] % 100 / 100)
 
 
@@ -187,8 +188,8 @@ class WholeRun(unittest.TestCase):
             sent = pd.read_csv(tmp / 'out/submission.csv')
             scored = pd.read_csv(tmp / 'out/oof.csv')
         both = pd.concat([competition(public, range(300)), rest])
-        self.assertEqual(sorted(zip(scored['milage_mi'], scored['price'])), sorted(zip(both['milage'], both['price'])))
-        self.assertEqual(sent['id'].tolist(), list(range(300, 350)))
+        same(sorted(zip(scored['milage_mi'], scored['price'])), sorted(zip(both['milage'], both['price'])))
+        same(sent['id'], range(300, 350))
         np.testing.assert_allclose(sent['price'], results[0]['new']['Ridge blend'])
         self.assertTrue((sent['price'] > 0).all())
         self.assertGreater(metrics.loc[('out-of-fold', 'CatBoost classifier'), 'auc'], .5)
