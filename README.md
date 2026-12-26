@@ -11,7 +11,7 @@ Predicts the price of a used car from its listing: brand, model, year, mileage, 
 |---|---|---|
 | median error on the public dataset, 48.3% if every car gets the median price | RMSE in the original run on Kaggle, cross-validation | cars in the original run |
 
-The first number is from a run you can repeat, [results/public/metrics.csv](results/public/metrics.csv). The other two are saved outputs of [car-pred.ipynb](car-pred.ipynb), and [results/notebook.csv](results/notebook.csv) lists each with its cell. RMSE counts large misses most. On the public dataset three very expensive cars out of 4,009 make 87% of the squared error, so it says little about an ordinary car.
+The first number is from a run you can repeat, [results/public/metrics.csv](results/public/metrics.csv). The other two are saved outputs of [car-pred.ipynb](car-pred.ipynb), and [results/notebook.csv](results/notebook.csv) lists each with its cell. RMSE counts large misses most. On the public dataset 87% of the squared error comes from three cars out of 4,009: two supercars and one listing whose price is most likely wrong. So RMSE says little about an ordinary car.
 
 <img src="assets/divider.webp" alt="" width="100%">
 
@@ -29,7 +29,7 @@ These are ordinary cars of the public dataset, not the best ones: a quarter of a
 
 ```mermaid
 flowchart LR
-  A["Listing"]:::warm --> B["16 features"]:::soft --> C["Under $99,250?"]:::soft --> D["3 models"]:::soft --> E["Price"]:::cool ~~~ F[" "]:::gap
+  A["Listing"]:::warm --> B["16 features"]:::soft --> C["Low or high price?"]:::soft --> D["3 models"]:::soft --> E["Price"]:::cool ~~~ F[" "]:::gap
   classDef warm fill:#0C0F18,stroke:#FF4A1C,color:#F4F6FF
   classDef soft fill:#0C0F18,stroke:#FFB35C,color:#F4F6FF
   classDef cool fill:#0C0F18,stroke:#2F6BFF,color:#F4F6FF
@@ -38,7 +38,7 @@ flowchart LR
 
 A listing has 11 fields. They become 16 features, half of them read from free text such as `300.0HP 3.7L V6 Cylinder Engine`.
 
-A few cars cost many times more than the rest. So a CatBoost classifier first estimates the probability that the price is under $99,250, the third quartile plus 1.5 interquartile ranges. That probability becomes one more feature, `price_is_low_feat`, for three regressors that learn the logarithm of the price: two LightGBM models and one CatBoost. Every car gets it from classifiers that were not trained on that car. Ridge regression then blends the three.
+A few cars cost many times more than the rest. So a CatBoost classifier first estimates the probability that the price is under a limit, the third quartile plus 1.5 interquartile ranges. The limit is worked out from the data: $99,250 in the original run, $99,175 on the public dataset. That probability becomes one more feature, `price_is_low_feat`, for three regressors that learn the logarithm of the price: two LightGBM models and one CatBoost. Every car gets it from classifiers that were not trained on that car. Ridge regression then blends the three.
 
 ## Three cars out of 4,009 make 87% of the squared error
 
@@ -46,7 +46,9 @@ A few cars cost many times more than the rest. So a CatBoost classifier first es
 
 Share of the whole squared error, %, in the 1, 2, 3, 5, 10, 20 and 50 worst predictions. Public dataset, [results/public/worst_cars.csv](results/public/worst_cars.csv). The steps on the axis are not to scale.
 
-The worst one is listed for $2,954,083 and the model says $20,247. RMSE mostly measures a handful of such cars. For half of the cars the prediction is within 13.6% of the price.
+**The first one is most likely a wrong price in the dataset.** It is a Maserati Quattroporte of 2005 with 32,000 miles, listed for $2,954,083. Two such cars of 2006 are listed for $16,500 and $18,000 ([all Quattroportes](results/public/quattroporte.txt)), and the model says $20,247. Without this one listing the same predictions have an RMSE of 44,333 instead of 64,124. It stays in the data, as in the original run, and a run with it removed has not been made.
+
+The other two are supercars that the model really misses: a Bugatti Veyron for $1,950,995, predicted at $81,900, and a Porsche Carrera GT for $1,599,000, predicted at $126,529. RMSE mostly measures these three. For half of the cars the prediction is within 13.6% of the price.
 
 ## Results
 
@@ -73,7 +75,7 @@ The blend is 0.2% better than CatBoost alone, and its MAE is slightly worse than
 | **Ridge blend** | **64,124.44** | **9,868.00** | **13.6%** | **64,153.23** | **9,763.29** |
 | Median price for every car | 79,859.30 | 27,040.10 | 48.3% | | |
 
-The first three columns are scored as in the notebook. For the last two a fifth of the cars was hidden from the whole pipeline, five times, with `--nested 5`. The first stage has an AUC of 0.9854, and 0.9839 on unseen cars.
+The first three columns are scored as in the notebook. For the last two a fifth of the cars was hidden from the whole pipeline, five times, with `--nested 5`. The first stage, with the limit at $99,175, has an AUC of 0.9854, and 0.9839 on unseen cars.
 
 ## Run it
 

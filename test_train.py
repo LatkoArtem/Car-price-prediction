@@ -161,8 +161,8 @@ class Scores(unittest.TestCase):
         self.assertAlmostEqual(got['log_rmse'], (np.log(np.array([111 / 101, 1, 301 / 401, 401 / 1001])) ** 2).mean() ** .5)
 
     def test_worst_cars(self):
-        got = train.worst_cars(self.price, self.p)
-        self.assertEqual(got.values.tolist(), [[1, .9727, 1000, 400], [2, .9997, 400, 300], [3, 1, 100, 110]])
+        got = train.worst_cars(pd.DataFrame({'brand': list('abcd')}), self.price, self.p)
+        self.assertEqual(got.values.tolist(), [[1, .9727, 58.02, 'd', 1000, 400], [2, .9997, 7.07, 'c', 400, 300], [3, 1, 0, 'a', 100, 110]])
 
     def test_typical_cars(self):
         got = train.typical_cars(pd.DataFrame({'brand': list('abcd')}), self.price, self.p)
@@ -173,16 +173,23 @@ class WholeRun(unittest.TestCase):
     def test_public_and_competition_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
-            cars(300, 3).to_csv(tmp / 'used_cars.csv', index=False)
-            competition(cars(300, 4), range(300)).to_csv(tmp / 'train.csv', index=False)
+            public, rest = cars(300, 3), competition(cars(300, 4), range(300))
+            public.to_csv(tmp / 'used_cars.csv', index=False)
+            rest.to_csv(tmp / 'train.csv', index=False)
             competition(cars(50, 5), range(300, 350)).drop(columns='price').to_csv(tmp / 'test.csv', index=False)
             small = {name: (lambda *args, make=getattr(train, name): make(*args).set_params(iterations=30, max_depth=4)) for name in ('classifier', 'catboost')}
             argv = ['train.py', '--data', tmp / 'used_cars.csv', '--competition', tmp, '--folds', '2', '--bags', '1', '--nested', '2', '--out', tmp / 'out']
-            with mock.patch.multiple(train, **small), mock.patch.object(sys, 'argv', [str(a) for a in argv]), contextlib.redirect_stdout(io.StringIO()):
+            results, run = [], train.run
+            keep = lambda *args: results.append(run(*args)) or results[-1]
+            with mock.patch.multiple(train, run=keep, **small), mock.patch.object(sys, 'argv', [str(a) for a in argv]), contextlib.redirect_stdout(io.StringIO()):
                 train.main()
             metrics = pd.read_csv(tmp / 'out/metrics.csv').set_index(['scoring', 'model'])
             sent = pd.read_csv(tmp / 'out/submission.csv')
+            scored = pd.read_csv(tmp / 'out/oof.csv')
+        both = pd.concat([competition(public, range(300)), rest])
+        self.assertEqual(sorted(zip(scored['milage_mi'], scored['price'])), sorted(zip(both['milage'], both['price'])))
         self.assertEqual(sent['id'].tolist(), list(range(300, 350)))
+        np.testing.assert_allclose(sent['price'], results[0]['new']['Ridge blend'])
         self.assertTrue((sent['price'] > 0).all())
         self.assertGreater(metrics.loc[('out-of-fold', 'CatBoost classifier'), 'auc'], .5)
         for scoring in ('out-of-fold', 'unseen'):

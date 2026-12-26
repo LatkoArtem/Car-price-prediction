@@ -245,12 +245,19 @@ def score(price, predictions, scoring, limit):
     return rows + [{'scoring': scoring, 'model': name, **errors(price, p)} for name, p in predictions.drop(columns='price_is_low_feat').items()]
 
 
-def worst_cars(price, p):
-    """What part of the whole squared error comes from the 1, 2, 3... worst predictions. The price is of the last car in the group."""
+def worst_cars(cars, price, p):
+    """What part of the whole squared error comes from the 1, 2, 3... worst predictions, and the RMSE of all the other cars.
+
+    The car, its price and its prediction are of the last one in the group.
+    """
     part = ((p - price) ** 2).sort_values(ascending=False).cumsum()
-    return pd.DataFrame([{'worst_cars': n, 'share_of_squared_error': round(part.iloc[n - 1] / part.iloc[-1], 4),
-                          'price': price[part.index[n - 1]], 'predicted': round(p[part.index[n - 1]])}
-                         for n in (1, 2, 3, 5, 10, 20, 50) if n <= len(part)])
+    sizes = [n for n in (1, 2, 3, 5, 10, 20, 50) if n < len(part)]
+    at = part.index[[n - 1 for n in sizes]]
+    out = cars.loc[at].assign(price=price[at], predicted=p[at].round().astype(int))
+    out.insert(0, 'worst_cars', sizes)
+    out.insert(1, 'share_of_squared_error', (part[at] / part.iloc[-1]).round(4))
+    out.insert(2, 'rmse_of_the_rest', (((part.iloc[-1] - part[at]) / (len(part) - np.array(sizes))) ** .5).round(2))
+    return out
 
 
 def typical_cars(cars, price, p):
@@ -303,7 +310,7 @@ def main():
     table = pd.DataFrame(rows, columns=['scoring', 'model', 'rmse', 'mae', 'median_error_pct', 'log_rmse', 'auc'])
     table = table.round({'rmse': 2, 'mae': 2, 'median_error_pct': 1, 'log_rmse': 4, 'auc': 4})
     table.to_csv(a.out / 'metrics.csv', index=False, lineterminator='\n')
-    worst = worst_cars(price, result['oof']['Ridge blend'])
+    worst = worst_cars(result['cars'], price, result['oof']['Ridge blend'])
     worst.to_csv(a.out / 'worst_cars.csv', index=False, lineterminator='\n')
     typical = typical_cars(result['cars'], price, result['oof']['Ridge blend'])
     typical.to_csv(a.out / 'typical_cars.csv', index=False, lineterminator='\n')
