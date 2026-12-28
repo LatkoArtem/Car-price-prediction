@@ -1,0 +1,53 @@
+The same run on the CPU and on the GPU. Windows 11 laptop, 12-thread CPU, NVIDIA RTX 3050 with 4 GB, other work running.
+
+$ time python train.py --folds 2 --bags 1 --out cpu2
+4,009 cars with a price, 0 without. 2 folds x 1 bags on cpu.
+  stage one, CatBoost classifier: 2 models trained
+  LGBM5: 2 models trained
+  LGBM1: 2 models trained
+  CatBoost: 2 models trained
+4,009 cars after removing repeats. Expensive means $99,175 or more: 244 cars.
+Ridge weights: LGBM5 0.2870, LGBM1 0.6105, CatBoost 0.1274
+    scoring                      model     rmse      mae  median_error_pct  log_rmse    auc
+out-of-fold        CatBoost classifier                                               0.9789
+out-of-fold                      LGBM5 66281.94 11419.02              15.3    0.3273       
+out-of-fold                      LGBM1 65978.70 11175.14              14.7    0.3214       
+out-of-fold                   CatBoost 66225.37 12160.53              17.4    0.3531       
+out-of-fold                Ridge blend 65694.69 11025.99              14.8    0.3185       
+   no model Median price for every car 79859.30 27040.10              48.3    0.8509       
+Squared error of the blend in its worst cars: worst 1 50%, worst 2 70%, worst 3 83%, worst 5 85%, worst 10 90%, worst 20 94%, worst 50 96%
+        brand model_base model_year  milage_mi  price  predicted  error_pct
+       Toyota highlander       2019      46000  40000      37348        6.6
+Mercedes-Benz    e-class       2014      53500  24500      20881       14.8
+         Ford    mustang       2003      16100  35500      25485       28.2
+Saved to cpu2
+
+real	5m56.888s
+user	0m0.211s
+sys	0m0.305s
+
+$ time python train.py --folds 2 --bags 1 --device gpu --out gpu2
+4,009 cars with a price, 0 without. 2 folds x 1 bags on gpu.
+  stage one, CatBoost classifier: 2 models trained
+  LGBM5: 2 models trained
+  LGBM1: 2 models trained
+  CatBoost: 2 models trained
+4,009 cars after removing repeats. Expensive means $99,175 or more: 244 cars.
+Ridge weights: LGBM5 0.0603, LGBM1 0.7998, CatBoost 0.1751
+    scoring                      model     rmse      mae  median_error_pct  log_rmse   auc
+out-of-fold        CatBoost classifier                                               0.977
+out-of-fold                      LGBM5 66623.07 11850.63              16.1    0.3449      
+out-of-fold                      LGBM1 66091.44 11356.92              15.6    0.3326      
+out-of-fold                   CatBoost 66063.81 11976.62              18.1    0.3582      
+out-of-fold                Ridge blend 65816.90 11290.09              15.5    0.3304      
+   no model Median price for every car 79859.30 27040.10              48.3    0.8509      
+Squared error of the blend in its worst cars: worst 1 50%, worst 2 70%, worst 3 83%, worst 5 85%, worst 10 90%, worst 20 94%, worst 50 96%
+  brand model_base model_year  milage_mi  price  predicted  error_pct
+   Land      rover       2017     101800  36500      39125        7.2
+ Hummer         h2       2003     109000  17500      14779       15.5
+Ferrari california       2015      20000 124990     161631       29.3
+Saved to gpu2
+
+real	18m8.056s
+user	0m0.136s
+sys	0m0.169s

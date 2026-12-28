@@ -1,0 +1,4 @@
+brand,model_base,model_year,milage_mi,price,predicted,error_pct
+Mercedes-Benz,amg,2020,6600,128900,121198,6.0
+Chevrolet,tahoe,2021,41050,62900,54324,13.6
+RAM,1500,2021,70968,34000,42607,25.3

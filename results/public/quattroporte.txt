@@ -1,0 +1,13 @@
+Every Maserati Quattroporte in the public dataset, oldest first.
+
+$ python -c "import train; d = train.read_public(train.PUBLIC_DATA); print(d[d['model'].str.contains('Quattroporte')].sort_values(['model_year', 'price'])[['brand', 'model', 'model_year', 'milage', 'price']].to_string(index=False))"
+   brand                       model  model_year  milage   price
+Maserati           Quattroporte Base        2005   32000 2954083
+Maserati           Quattroporte Base        2006   61840   16500
+Maserati           Quattroporte Base        2006   51000   18000
+Maserati       Quattroporte Sport GT        2007   82000    7999
+Maserati              Quattroporte S        2012   50000   26497
+Maserati    Quattroporte S GranLusso        2017   55000   39100
+Maserati Quattroporte S Q4 GranLusso        2018   57500   41900
+Maserati              Quattroporte S        2019   23230   44999
+Maserati      Quattroporte Modena Q4        2023    8603  125900

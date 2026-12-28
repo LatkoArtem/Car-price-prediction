@@ -1,0 +1,8 @@
+worst_cars,share_of_squared_error,rmse_of_the_rest,brand,model_base,model_year,milage_mi,price,predicted
+1,0.5221,44333.02,Maserati,quattroporte,2005,32000,2954083,20247
+2,0.7341,33076.49,Bugatti,veyron,2011,6330,1950995,81900
+3,0.8656,23518.0,Porsche,carrera,2005,4400,1599000,126529
+5,0.8833,21922.11,Dodge,viper,2017,1389,489995,108442
+10,0.9217,17965.55,Mercedes-Benz,amg,2021,7856,425000,103301
+20,0.9544,13733.47,Mercedes-Benz,sls,2012,17941,226000,50746
+50,0.971,10985.41,GMC,hummer,2023,940,146000,76603
