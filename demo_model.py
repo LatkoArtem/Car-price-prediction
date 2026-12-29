@@ -2,7 +2,7 @@
 
     python demo_model.py                        writes demo/model.json, demo/cars.json and the tables in results/demo/
     python demo_model.py --data used_cars.csv   the same without downloading
-    python demo_model.py --large                first trains the whole pipeline of train.py on the same cars, to compare
+    python demo_model.py --compare              also scores it on every car, in the same five parts as `train.py --nested 5`
 
 800 cars from results/demo/holdout.txt never take part in training. Every choice was made by cross-validation on the rest.
 
@@ -18,10 +18,9 @@ from pathlib import Path
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
-from sklearn.model_selection import KFold
+from sklearn.model_selection import KFold, StratifiedKFold
 
-import train
-from train import PUBLIC_DATA, SEED, errors, read_public
+from train import PUBLIC_DATA, SEED, errors, expensive_from, read_public
 
 ROOT = Path(__file__).resolve().parent
 RESULTS = ROOT / 'results' / 'demo'
@@ -164,10 +163,20 @@ def predict(model, cars):
 
 
 # ------------------------------------------------------------------------------------------------ files
+def on_grid(feature, limit):
+    """Inputs are whole numbers, tenths or thousandths, so a limit between two of them can be cut to the lower one.
+
+    LightGBM writes -1e-35 for "less than zero". That has to become the step below zero, not zero.
+    """
+    scale = {'liters': 10, 'level': 1000}.get(feature, 1)
+    lower = float(np.floor(limit * scale + 1e-6))
+    limit = (lower - (lower / scale > limit)) / scale
+    return int(limit) if limit.is_integer() else limit
+
+
 def pack(model):
     """Trees as lists of whole numbers. Each split is a number in one shared list of (feature, limit)."""
     splits, out = {}, {}
-    grid = {'liters': 10, 'level': 1000}    # inputs are whole numbers, tenths or thousandths, so a limit between two of them can be cut to the lower one
     for name in ('price', 'spread'):
         nodes, leaves, counts = [], [], []
 
@@ -181,9 +190,7 @@ def pack(model):
             if node['decision_type'] == '==':
                 limit = tuple(int(code) for code in limit.split('||'))
             else:
-                scale = grid.get(feature, 1)
-                limit = float(np.floor(limit * scale + 1e-6) / scale)
-                limit = int(limit) if limit.is_integer() else limit
+                limit = on_grid(feature, limit)
                 assert node['missing_type'] == 'NaN' or feature not in ('hp', 'liters', 'cyl'), 'a gap would be read as zero'
             nodes.append(2 * splits.setdefault((node['split_feature'], limit), len(splits)) + (node['default_left'] and node['decision_type'] != '=='))
             walk(node['left_child'])
@@ -211,13 +218,22 @@ def listings(cars, model, holdout):
     return out | {'unseen': cars.index.isin(holdout).astype(int).tolist()}
 
 
-def score(cars, p, column='small'):
-    off = abs(p[column] - cars['price'])
-    out = {'cars': len(cars), 'median_error_pct': round(float((off / cars['price']).median() * 100), 1), 'mae': round(float(off.mean())),
-           'mae_under_100k': round(float(off[cars['price'] < 100_000].mean()))}
-    if column == 'small':
-        inside = cars['price'].between(p['low'], p['high'])
-        out |= {'inside_range_pct': round(float(inside.mean() * 100), 1), 'median_range_pct': round(float(((p['high'] - p['low']) / p['small']).median() * 100))}
+def score(cars, p):
+    off = abs(p['small'] - cars['price'])
+    return {'cars': len(cars), 'median_error_pct': round(float((off / cars['price']).median() * 100), 1), 'mae': round(float(off.mean())),
+            'inside_range_pct': round(float(cars['price'].between(p['low'], p['high']).mean() * 100), 1),
+            'median_range_pct': round(float(((p['high'] - p['low']) / p['small']).median() * 100))}
+
+
+def compare(raw, cars):
+    """The small model beside the large one, whose scores train.py saved: the same five parts, each scored by a model trained on the rest."""
+    split = StratifiedKFold(5, shuffle=True, random_state=SEED).split(raw, raw['price'] < expensive_from(raw['price']))
+    p = pd.concat([predict(fit(cars.iloc[a]), cars.iloc[b]) for a, b in split]).sort_index()
+    large = pd.read_csv(ROOT / 'results' / 'public' / 'metrics.csv').set_index(['scoring', 'model']).loc[('unseen', 'Ridge blend')]
+    names = ['median_error_pct', 'mae', 'rmse', 'log_rmse']
+    rows = {'Small, demo_model.py': errors(cars['price'], p['small']), 'Large, train.py --nested 5': large, 'Median price for every car': errors(cars['price'], np.full(len(cars), cars['price'].median()))}
+    out = pd.DataFrame([{'model': name, 'cars': len(cars), **{n: round(float(e[n]), 4 if n == 'log_rmse' else 1) for n in names}} for name, e in rows.items()])
+    out['inside_range_pct'] = [score(cars, p)['inside_range_pct'], np.nan, np.nan]
     return out
 
 
@@ -232,31 +248,23 @@ def save(path, data):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--data', default=PUBLIC_DATA, help='used_cars.csv, a path or an address (default: download it from Kaggle)')
-    ap.add_argument('--large', action='store_true', help='retrain the pipeline of train.py for the comparison (about 15 minutes)')
+    ap.add_argument('--compare', action='store_true', help='also compare with the large model on every car (a few minutes)')
     a = ap.parse_args()
     raw = read_public(a.data)
     holdout = [int(row) for row in (RESULTS / 'holdout.txt').read_text().split()]
-
-    if a.large:
-        p = train.run(raw.drop(index=holdout), raw.loc[holdout], folds=5, bags=1, log=print)['new'].drop(columns='price_is_low_feat').round(2)
-        save(RESULTS / 'large_model.csv', p.assign(row=holdout)[['row', *p.columns]])
 
     cars = read_cars(raw)
     known, new = cars.drop(index=holdout), cars.loc[holdout]
     model = fit(known)
     p = predict(model, new)
-    large = pd.read_csv(RESULTS / 'large_model.csv').set_index('row').loc[holdout]
-    p['large'], p['no_model'] = large['Ridge blend'], float(known['price'].median())
-
     limits = [20_000, 40_000]
-    parts = {'all': new.index, f'under {limits[0]}': new.index[new['price'] < limits[0]], f'{limits[0]} to {limits[1]}': new.index[new['price'].between(*limits)], f'over {limits[1]}': new.index[new['price'] > limits[1]]}
-    near = table(new, model['level'], model['known'], model['brands'])['near']
-    parts |= {'fewer than 5 similar cars': new.index[near < 5], '5 or more similar cars': new.index[near >= 5]}
-    rows = [{'model': title, 'listings': part, **score(new.loc[at], p.loc[at], column)} for column, title in (('small', 'Small, in the browser'), ('large', 'Large, train.py'), ('no_model', 'Median price for every car')) for part, at in parts.items()]
+    price, near = new['price'], table(new, model['level'], model['known'], model['brands'])['near']
+    parts = {'all': price > 0, f'under ${limits[0]:,}': price < limits[0], f'${limits[0]:,} to ${limits[1]:,}': price.between(*limits), f'over ${limits[1]:,}': price > limits[1],
+             'fewer than 5 similar cars': near < 5, '5 or more similar cars': near >= 5}
+    rows = [{'listings': part, **score(new[at], p[at])} for part, at in parts.items()]
     metrics = pd.DataFrame(rows)
-    metrics['median_range_pct'] = metrics['median_range_pct'].astype('Int64')
     save(RESULTS / 'metrics.csv', metrics)
-    save(RESULTS / 'predictions.csv', p.round(2).assign(row=holdout, price=new['price'])[['row', 'price', 'small', 'low', 'high', 'large']])
+    save(RESULTS / 'predictions.csv', p.round(2).assign(row=holdout, price=price)[['row', 'price', 'small', 'low', 'high']])
 
     brief = lambda r: {'cars': r['cars'], 'median': r['median_error_pct'], 'inside': r['inside_range_pct']}
     packed = pack(model) | {'score': {**brief(rows[0]), 'limits': limits, 'tiers': [brief(r) for r in rows[1:4]]}}
@@ -265,10 +273,14 @@ def main():
     X = table(fill_gaps(new, model['known']), model['level'], model['known'], model['brands'])
     parts = pd.DataFrame(model['price'].predict(X[CARS].to_numpy(), pred_contrib=True), columns=[*CARS, 'average']).round(6)
     save(RESULTS / 'contributions.csv', parts.assign(row=holdout)[['row', *parts.columns]])
-    print(metrics.to_string(index=False, na_rep=''))
+    print(metrics.to_string(index=False))
     print(f'Range: the price minus {model["below"]} and plus {model["above"]} expected errors, on the logarithm of the price')
     for name in ('model.json', 'cars.json'):
         print(f'demo/{name}: {(ROOT / "demo" / name).stat().st_size / 1000:,.0f} kB')
+    if a.compare:
+        against = compare(raw, cars)
+        save(RESULTS / 'against_large.csv', against)
+        print(against.to_string(index=False, na_rep=''))
 
 
 if __name__ == '__main__':

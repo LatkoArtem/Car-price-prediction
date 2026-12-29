@@ -26,7 +26,7 @@ def javascript(model, cars):
     """What the page would show for these cars: demo/model.js run by Node."""
     rows = json.loads(cars[CAR].to_json(orient='records'))
     run = subprocess.run(['node', '--input-type=module', '-e', NODE], input=json.dumps({'model': model, 'cars': rows}), capture_output=True, text=True, encoding='utf-8', cwd=HERE)
-    assert run.returncode == 0, run.stderr
+    assert run.returncode == 0, f'node exited with {run.returncode}: {run.stderr}'
     return json.loads(run.stdout)
 
 
@@ -46,7 +46,7 @@ class MadeUpCars(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         raw = test_train.competition(test_train.cars(900, 11), range(900)).drop(columns='id')
-        raw.loc[0, 'brand'] = 'Never seen'
+        raw.loc[:40, 'brand'] = 'Never seen'
         cars = demo.read_cars(raw)
         cls.new, cls.known = cars[:300], cars[300:]
         with mock.patch.multiple(demo, PRICE_TREES=60, SPREAD_TREES=30):
@@ -61,6 +61,10 @@ class MadeUpCars(unittest.TestCase):
         self.assertTrue(any(isinstance(limit, list) for limit in packed['splitValue']))
         parts = self.model['price'].predict(X[demo.CARS].to_numpy(), pred_contrib=True)
         compare(javascript(packed, new), demo.predict(self.model, self.new), parts, 1e-9)
+
+    def test_limits_are_cut_to_the_grid_of_the_inputs(self):
+        for feature, limit, want in (('level', -1e-35, -.001), ('level', 1e-35, 0), ('level', -.1225, -.123), ('level', .122, .122), ('miles', 45123.5, 45123), ('liters', 2.4000000000000004, 2.4), ('liters', 2.45, 2.4), ('cyl', 6.0, 6)):
+            self.assertEqual(demo.on_grid(feature, limit), want, (feature, limit))
 
     def test_more_miles_an_accident_or_age_never_raise_the_price(self):
         car = demo.fill_gaps(self.new, self.model['known']).iloc[[5]]
