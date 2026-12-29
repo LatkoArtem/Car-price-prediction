@@ -1,97 +1,105 @@
 // The model of the demo, without a server. The page and the tests run this same file; demo_model.py writes model.json.
 
-/** Unpacks a list of trees. `nodes` holds every tree in pre-order: 2 * split + (1 if a gap goes left), or -1 for a leaf. */
-function unpack({ nodes, leaves, counts }, { splitFeature, splitValue, leafUnit }) {
-  const trees = []
+/**
+ * Unpacks trees into flat arrays, one place per node. `nodes` holds every tree in pre-order: 2 * split + (1 if a gap goes left),
+ * or -1 for a leaf. A split compares a feature with a limit, or looks the make up in a list of makes that go left.
+ */
+function unpack({ nodes, leaves, counts }, { splitFeature, splitValue, leafUnit, makes }) {
+  const size = nodes.length, floats = () => new Float64Array(size), whole = () => new Int32Array(size)
+  const t = { roots: [], feature: whole(), limit: floats(), list: new Array(size).fill(null), gapLeft: whole(), left: whole(), right: whole(), value: floats(), count: whole(), mean: floats() }
+  const lists = splitValue.map(v => Array.isArray(v) ? makes.map((_, code) => v.includes(code)) : null)
   let at = 0, leaf = 0
-  const read = tree => {
-    const id = tree.length, code = nodes[at++]
-    if (code < 0) {
-      tree.push({ value: leaves[leaf] * leafUnit, count: counts[leaf++] })
+  const read = () => {
+    const id = at++, code = nodes[id]
+    if (code < 0) {                               // a leaf: `left` stays 0, and no child can be node 0
+      t.value[id] = t.mean[id] = leaves[leaf] * leafUnit
+      t.count[id] = counts[leaf++]
       return id
     }
-    const node = { feature: splitFeature[code >> 1], limit: splitValue[code >> 1], gapLeft: code % 2 === 1 }
-    tree.push(node)
-    node.left = read(tree)
-    node.right = read(tree)
-    node.count = tree[node.left].count + tree[node.right].count
+    const split = code >> 1
+    t.feature[id] = splitFeature[split]
+    t.gapLeft[id] = code % 2
+    if (lists[split]) t.list[id] = lists[split]; else t.limit[id] = splitValue[split]
+    const a = t.left[id] = read(), b = t.right[id] = read()
+    t.count[id] = t.count[a] + t.count[b]
+    t.mean[id] = (t.mean[a] * t.count[a] + t.mean[b] * t.count[b]) / t.count[id]
     return id
   }
-  while (at < nodes.length) { const tree = []; read(tree); trees.push(tree) }
-  return trees
+  while (at < size) t.roots.push(read())
+  return t
 }
 
-// A limit is a number, or a list of makes that go left. null is a gap.
-const next = ({ limit, gapLeft, left, right, feature }, x) => {
-  const v = x[feature]
-  return (Array.isArray(limit) ? limit.includes(v) : v === null ? gapLeft : v <= limit) ? left : right
+/** The child this car goes to. NaN is a gap. */
+function next(t, id, x) {
+  const v = x[t.feature[id]], list = t.list[id]
+  return (list ? list[v] === true : v !== v ? t.gapLeft[id] : v <= t.limit[id]) ? t.left[id] : t.right[id]
 }
 
-function sum(trees, x) {
+function sum(t, x) {
   let total = 0
-  for (const tree of trees) {
-    let node = tree[0]
-    while (node.limit !== undefined) node = tree[next(node, x)]
-    total += node.value
+  for (let id of t.roots) {
+    while (t.left[id]) id = next(t, id, x)
+    total += t.value[id]
   }
   return total
 }
 
-/** TreeSHAP (Lundberg et al., 2018, algorithm 2): what each feature adds to one prediction. The last item is the average. */
-function shap(trees, x) {
-  const phi = new Array(x.length + 1).fill(0)
-  for (const tree of trees) {
-    const mean = id => tree[id].limit === undefined ? tree[id].value
-      : (mean(tree[id].left) * tree[tree[id].left].count + mean(tree[id].right) * tree[tree[id].right].count) / tree[id].count
-    phi[x.length] += mean(0)
+/**
+ * TreeSHAP (Lundberg et al., 2018, algorithm 2): what each feature adds to one prediction. The last item is the average.
+ *
+ * A path is the features met on the way down, with the share of cars that would pass if the feature were unknown (zero), whether
+ * this car passes (one), and a weight. Every step down writes its longer copy of the path further along in the same four arrays.
+ */
+const feature = new Int32Array(1024), zero = new Float64Array(1024), one = new Float64Array(1024), weight = new Float64Array(1024)
 
-    const walk = (id, path, zero, one, feature) => {
-      // path: the features met on the way, with the shares of paths that pass when a feature is unknown (zero) or known (one)
-      path = path.map(p => ({ ...p }))
-      path.push({ feature, zero, one, weight: path.length ? 0 : 1 })
-      const depth = path.length - 1
-      for (let i = depth - 1; i >= 0; i--) {
-        path[i + 1].weight += one * path[i].weight * (i + 1) / (depth + 1)
-        path[i].weight = zero * path[i].weight * (depth - i) / (depth + 1)
-      }
-      const node = tree[id]
-      if (node.limit === undefined) {
-        for (let i = 1; i <= depth; i++) phi[path[i].feature] += unwind(path, i).total * (path[i].one - path[i].zero) * node.value
-        return
-      }
-      let inZero = 1, inOne = 1
-      const seen = path.findIndex((p, i) => i && p.feature === node.feature)
-      if (seen > 0) {
-        inZero = path[seen].zero
-        inOne = path[seen].one
-        path = unwind(path, seen).path
-      }
-      const hot = next(node, x), cold = hot === node.left ? node.right : node.left
-      walk(hot, path, inZero * tree[hot].count / node.count, inOne, node.feature)
-      walk(cold, path, inZero * tree[cold].count / node.count, 0, node.feature)
+function shap(t, x) {
+  const phi = new Float64Array(x.length + 1)
+
+  function walk(id, depth, parent, z, o, f) {
+    const at = parent + depth
+    for (let i = 0; i < depth; i++) {
+      feature[at + i] = feature[parent + i]; zero[at + i] = zero[parent + i]; one[at + i] = one[parent + i]; weight[at + i] = weight[parent + i]
     }
-    walk(0, [], 1, 1, -1)
+    feature[at + depth] = f; zero[at + depth] = z; one[at + depth] = o; weight[at + depth] = depth ? 0 : 1
+    for (let i = depth - 1; i >= 0; i--) {
+      weight[at + i + 1] += o * weight[at + i] * (i + 1) / (depth + 1)
+      weight[at + i] = z * weight[at + i] * (depth - i) / (depth + 1)
+    }
+    if (!t.left[id]) {
+      for (let i = 1; i <= depth; i++) phi[feature[at + i]] += without(at, depth, i, false) * (one[at + i] - zero[at + i]) * t.value[id]
+      return
+    }
+    const mine = t.feature[id], hot = next(t, id, x), cold = hot === t.left[id] ? t.right[id] : t.left[id]
+    let inZero = 1, inOne = 1, seen = 1
+    while (seen <= depth && feature[at + seen] !== mine) seen++
+    if (seen <= depth) {
+      inZero = zero[at + seen]
+      inOne = one[at + seen]
+      without(at, depth--, seen, true)
+    }
+    walk(hot, depth + 1, at, inZero * t.count[hot] / t.count[id], inOne, mine)
+    walk(cold, depth + 1, at, inZero * t.count[cold] / t.count[id], 0, mine)
+  }
+
+  for (const root of t.roots) {
+    phi[x.length] += t.mean[root]
+    walk(root, 0, 0, 1, 1, -1)
   }
   return phi
 }
 
-/** The path as if feature `at` had never been on it, and the sum of its weights. */
-function unwind(path, at) {
-  const depth = path.length - 1, { zero, one } = path[at], out = path.map(p => ({ ...p }))
-  let carry = path[depth].weight, total = 0
+/** The sum of the weights of a path as if its step `k` had never been taken. With `remove` the step is really taken out. */
+function without(at, depth, k, remove) {
+  const z = zero[at + k], o = one[at + k]
+  let carry = weight[at + depth], total = 0
   for (let i = depth - 1; i >= 0; i--) {
-    if (one) {
-      const before = out[i].weight
-      out[i].weight = carry * (depth + 1) / ((i + 1) * one)
-      carry = before - out[i].weight * zero * (depth - i) / (depth + 1)
-    } else {
-      out[i].weight = out[i].weight * (depth + 1) / (zero * (depth - i))
-    }
-    total += out[i].weight
+    const w = o ? carry * (depth + 1) / ((i + 1) * o) : weight[at + i] * (depth + 1) / (z * (depth - i))
+    if (o) carry = weight[at + i] - w * z * (depth - i) / (depth + 1)
+    if (remove) weight[at + i] = w
+    total += w
   }
-  for (let i = at; i < depth; i++) Object.assign(out[i], { feature: out[i + 1].feature, zero: out[i + 1].zero, one: out[i + 1].one })
-  out.pop()
-  return { path: out, total }
+  if (remove) for (let i = at + k; i < at + depth; i++) { feature[i] = feature[i + 1]; zero[i] = zero[i + 1]; one[i] = one[i + 1] }
+  return total
 }
 
 export function createModel(json) {
@@ -99,17 +107,18 @@ export function createModel(json) {
   const { features, groups } = json
 
   /** A car {brand, model, year, miles, hp, liters, cyl, fuel, manual, accident} as the numbers the trees read. */
-  const row = car => {
+  function row(car) {
     const [level, years] = json.models[car.brand]?.[car.model] ?? [json.brands[car.brand] ?? 0, []], make = json.makes.indexOf(car.brand)
+    let near = 0
+    for (const year of years) if (Math.abs(year - car.year) <= 3) near++
     const all = {
-      ...car, level, brand: make < 0 ? null : make, seen: years.length, near: years.filter(y => Math.abs(y - car.year) <= 3).length,
-      electric: +['Electric', 'Hydrogen'].includes(car.fuel), hybrid: +['Hybrid', 'Plug-in hybrid'].includes(car.fuel), diesel: +(car.fuel === 'Diesel'),
+      ...car, level, near, seen: years.length, brand: make < 0 ? null : make,
+      electric: car.fuel === 'Electric' || car.fuel === 'Hydrogen', hybrid: car.fuel === 'Hybrid' || car.fuel === 'Plug-in hybrid', diesel: car.fuel === 'Diesel',
     }
-    return features.map(name => all[name] ?? null)
+    return Float64Array.from(features, name => all[name] ?? NaN)
   }
 
   return {
-    row,
     predict(car) {
       const x = row(car), log = sum(price, x), width = Math.max(json.minSpread, sum(spread, x))
       return { price: Math.exp(log), low: Math.exp(log - json.below * width), high: Math.exp(log + json.above * width) }
@@ -117,12 +126,13 @@ export function createModel(json) {
     /** What moved the price away from the average car, in dollars. The parts add up to price - start exactly. */
     explain(car) {
       const phi = shap(price, row(car)), start = Math.exp(phi[features.length])
-      const log = phi.reduce((a, b) => a + b, 0) - phi[features.length], full = start * Math.exp(log)
-      // The trees add up logarithms. One share of dollars per unit of logarithm turns them into money (the LMDI rule).
-      const rate = Math.abs(log) < 1e-9 ? start : (full - start) / log
+      let log = 0
+      for (let i = 0; i < features.length; i++) log += phi[i]
+      // The trees add up logarithms. One rate of dollars per unit of logarithm turns them into money (the LMDI rule).
+      const full = start * Math.exp(log), rate = Math.abs(log) < 1e-9 ? start : (full - start) / log
       const parts = Object.entries(groups).map(([name, members]) => ({ name, dollars: rate * members.reduce((s, f) => s + phi[features.indexOf(f)], 0) }))
       return { start, price: full, parts }
     },
-    shap: car => shap(price, row(car)),
+    shap: car => [...shap(price, row(car))],
   }
 }

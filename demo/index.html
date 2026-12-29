@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What is this car worth?</title>
+<meta name="description" content="Pick a used car and get a price in US dollars, the range around it and the reasons. The model runs in your browser. A study project on 4,009 public listings.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="What is this car worth?">
+<meta property="og:description" content="A used car price with an honest range, worked out in your browser.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/inter-tight-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="model.json" as="fetch" crossorigin>
+<link rel="preload" href="cars.json" as="fetch" crossorigin>
+<link rel="modulepreload" href="model.js">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="top">
+  <p class="brand" data-t="name">Used car price</p>
+  <div class="top-right">
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" data-lang="en" lang="en" title="English" aria-pressed="true">EN</button>
+      <button type="button" data-lang="uk" lang="uk" title="Українська" aria-pressed="false">УК</button>
+    </div>
+    <a class="code" href="https://github.com/LatkoArtem/Car-price-prediction" data-t="code">Code on GitHub</a>
+  </div>
+</header>
+
+<main>
+  <form id="form" aria-labelledby="question">
+    <h1 id="question" data-t="question">What is this car worth?</h1>
+
+    <div class="pair">
+      <div class="field">
+        <label for="brand" data-t="brand">Make</label>
+        <div class="box select"><select id="brand" disabled></select></div>
+      </div>
+      <div class="field">
+        <label for="model" data-t="model">Model</label>
+        <div class="box select"><select id="model" disabled></select></div>
+      </div>
+    </div>
+
+    <div class="field">
+      <div class="label-row"><label for="year" data-t="year">Year</label><span class="hint" id="year-hint"></span></div>
+      <div class="box number"><input id="year" inputmode="numeric" autocomplete="off" aria-describedby="year-hint" disabled></div>
+      <input type="range" id="year-range" aria-labelledby="year-label" step="1" disabled>
+      <span id="year-label" hidden data-t="yearSlider">Year, slider</span>
+    </div>
+
+    <div class="field">
+      <div class="label-row"><label for="miles" data-t="miles">Mileage</label><span class="hint" id="miles-hint"></span></div>
+      <div class="box number"><input id="miles" inputmode="numeric" autocomplete="off" aria-describedby="miles-hint" disabled><span class="unit" data-t="mi">mi</span></div>
+      <input type="range" id="miles-range" aria-labelledby="miles-label" min="0" max="250000" step="1000" disabled>
+      <span id="miles-label" hidden data-t="milesSlider">Mileage, slider</span>
+    </div>
+
+    <div class="field">
+      <label for="engine" data-t="engine">Engine</label>
+      <div class="box select"><select id="engine" disabled></select></div>
+    </div>
+
+    <div class="pair">
+      <fieldset class="field">
+        <legend data-t="gearbox">Gearbox</legend>
+        <div class="switch">
+          <label><input type="radio" name="manual" value="0" checked><span data-t="automatic">Automatic</span></label>
+          <label><input type="radio" name="manual" value="1"><span data-t="manual">Manual</span></label>
+        </div>
+      </fieldset>
+      <fieldset class="field">
+        <legend data-t="accidents">Accidents</legend>
+        <div class="switch">
+          <label><input type="radio" name="accident" value="0" checked><span data-t="none">None</span></label>
+          <label><input type="radio" name="accident" value="1"><span data-t="some">1 or more</span></label>
+        </div>
+      </fieldset>
+    </div>
+
+    <button type="button" class="main-button" id="test" disabled data-t="test">Test it on a listing it never saw</button>
+  </form>
+
+  <div class="result" id="result" aria-busy="true">
+    <section class="answer" aria-labelledby="car">
+      <h2 class="car" id="car">&nbsp;</h2>
+      <p class="price" id="price" aria-hidden="true"><span class="ghost"></span></p>
+      <p class="visually-hidden" id="spoken" role="status"></p>
+      <div class="scale" id="scale"></div>
+      <p class="note" id="note"></p>
+      <p class="checked" id="checked" hidden></p>
+    </section>
+
+    <section aria-labelledby="why-title">
+      <h2 id="why-title" data-t="why">What moved the price</h2>
+      <ol class="why" id="why"></ol>
+    </section>
+
+    <section aria-labelledby="chart-title">
+      <h2 id="chart-title" data-t="chart">Price by mileage and year</h2>
+      <p class="sub" id="chart-sub"></p>
+      <div class="chart" id="chart"></div>
+    </section>
+
+    <section aria-labelledby="similar-title">
+      <h2 id="similar-title" data-t="similar">Similar listings</h2>
+      <p class="sub" id="similar-sub"></p>
+      <ul class="similar" id="similar"></ul>
+    </section>
+
+    <section aria-labelledby="trust-title">
+      <h2 id="trust-title" data-t="trust">How far to trust it</h2>
+      <p class="sub" id="trust-sub"></p>
+      <table class="trust" id="trust"></table>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <p id="about"></p>
+  <p id="source"></p>
+  <p class="code-again"><a href="https://github.com/LatkoArtem/Car-price-prediction" data-t="code">Code on GitHub</a></p>
+</footer>
+
+<button type="button" class="dock" id="dock" hidden>
+  <span class="dock-car" id="dock-car"></span>
+  <span class="dock-price" id="dock-price"></span>
+  <span class="dock-range" id="dock-range"></span>
+</button>
+<noscript><p class="broken">The price is worked out by JavaScript in your browser, so this page needs it switched on.</p></noscript>
+</body>
+</html>
