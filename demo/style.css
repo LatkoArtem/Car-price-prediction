@@ -108,7 +108,7 @@ h2 { text-wrap: balance; font-size: var(--title); line-height: 1.15; font-weight
 .scale .dot.on { background: var(--text); scale: 1.4 }
 .scale .end { top: 54px; font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; text-align: center }
 .scale .end small { display: block; font-size: var(--small); font-weight: 400; letter-spacing: 0; line-height: 20px; color: var(--text-3) }
-.scale .asked { top: 14px; width: 3px; height: 46px; background: var(--text); border-radius: 2px; outline: 2px solid var(--page) }
+.scale .asked { top: 14px; width: 3px; height: 38px; background: var(--text); border-radius: 2px; outline: 2px solid var(--page) }
 .note { color: var(--text-2); max-width: 62ch; min-height: 48px }
 .note b { font-weight: 600; color: var(--text) }
 .checked { margin-top: 20px; padding: 16px 20px; background: var(--field); border-radius: var(--radius); font-size: 17px; line-height: 26px }
