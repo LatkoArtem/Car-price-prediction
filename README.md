@@ -69,7 +69,7 @@ flowchart LR
 - **Price.** LightGBM learns the logarithm of the price. More miles or an accident can never raise it, and a newer year can never lower it.
 - **Range.** A second set of trees learns how large the error usually is for such a car. Cross-validated errors then tell how many of these to add on each side so that 80% of the cars fit (conformal prediction). Three separate models for the 10%, 50% and 90% quantiles were tried too: they needed a wider range for the same 80%.
 - **Reasons.** TreeSHAP splits the logarithm of the price between the features, and the split is turned into dollars that add up to the price.
-- **The same numbers everywhere.** [demo/model.js](demo/model.js) is about 170 lines without libraries. A test runs it on the 800 cars and compares every price, range and reason with LightGBM.
+- **The same numbers everywhere.** [demo/model.js](demo/model.js) is about 140 lines without libraries. A test runs it on the 800 cars and compares every price, range and reason with LightGBM.
 
 ## The original run
 
