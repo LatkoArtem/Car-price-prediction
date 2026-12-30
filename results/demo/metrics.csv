@@ -1,0 +1,7 @@
+listings,cars,median_error_pct,mae,inside_range_pct,median_range_pct
+all,800,11.8,13726,80.1,44
+"under $20,000",246,16.5,2443,81.7,69
+"$20,000 to $40,000",265,10.2,4177,80.8,41
+"over $40,000",289,10.4,32086,78.2,39
+fewer than 5 similar cars,382,14.9,20163,79.1,55
+5 or more similar cars,418,9.9,7843,81.1,39

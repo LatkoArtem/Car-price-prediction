@@ -1,0 +1,4 @@
+model,cars,median_error_pct,mae,rmse,log_rmse,inside_range_pct
+"Small, demo_model.py",4009,12.1,8772.2,63490.0,0.2748,80.6
+"Large, train.py --nested 5",4009,13.3,9763.3,64153.2,0.2877,
+Median price for every car,4009,48.3,27040.1,79859.3,0.8509,
