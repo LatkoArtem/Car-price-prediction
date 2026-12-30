@@ -13,7 +13,7 @@ Pick a used car and get its price, a range around it and the reasons. The model 
 
 | **12.1%** | **80.1%** | **53 kB** |
 |---|---|---|
-| median error on 4,009 cars, each priced by a model that had not seen it. If every car gets the median price, it is 48.3% | of asking prices are inside the range, on 800 cars set aside before training | to download the model, 164 kB unpacked |
+| median error on 4,009 cars, each priced by a model that had not seen it. If every car gets the median price, it is 48.3% | of asking prices are inside the range, on 800 cars set aside before this model was trained | to download the model, 164 kB unpacked |
 
 > [!NOTE]
 > This is a study project, not an appraisal. The data is from September 2023 and holds asking prices, not sale prices. [Its author mixed real listings with synthetic ones](https://www.kaggle.com/datasets/taeefnajib/used-car-price-prediction-dataset) and did not mark which are which, so the error on real listings alone is unknown.
@@ -41,7 +41,7 @@ The large model is the pipeline of the original project: a classifier and three 
 | Large, `train.py` | 13.3% | $9,763 | $64,153 |
 | Median price for every car | 48.3% | $27,040 | $79,859 |
 
-The small one is closer because it reads the listing better, not because it is small. The large one takes the first word of a model name, so every Tesla is a "Model" and every Land Rover is a "Rover". When the small one gets only the first word too, its error in cross-validation goes from 12.2% to 13.0% ([what was tried](results/README.md#how-the-small-model-was-chosen)). The large one with full names has not been tried.
+Two things to keep in mind. The settings of the small one were chosen on 3,209 of these cars, which helps it a little; the 800 cars below are free of that. And being small is not what makes it closer, most likely it is the names. The large one takes the first word of a model name, so every Tesla is a "Model" and every Land Rover is a "Rover". When the small one gets only the first word too, its error in cross-validation goes from 12.2% to 13.0% ([what was tried](results/README.md#how-the-small-model-was-chosen)). The large one with full names has not been tried.
 
 **How often the range is right.** The aim was 80%. These are the 800 cars that took no part in training or in any choice:
 

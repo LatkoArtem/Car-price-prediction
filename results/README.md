@@ -10,7 +10,7 @@ The short version is in the [main README](../README.md). This page keeps the ori
 
 ## How the small model was chosen
 
-Everything below is cross-validation on the 3,209 cars that are not set aside, 5 folds, twice with another split for the errors. The scripts of these trials were not kept, only their numbers. The 800 set-aside cars were scored after the choice.
+Everything below is cross-validation on the 3,209 cars that are not set aside, 5 folds, twice with another split for the errors. The scripts of these trials are not in the repository, only their numbers. The 800 set-aside cars were scored after the choice.
 
 | What was tried | Median error | Mean error under $100,000 |
 |---|---|---|
@@ -20,7 +20,7 @@ Everything below is cross-validation on the 3,209 cars that are not set aside, 5
 | 300 trees of 16 leaves | 12.3% | $4,868 |
 | The same 300, free to raise the price with the mileage | 12.1% | $4,747 |
 
-The rules "more miles never raise the price" and "a newer year never lowers it" cost about 0.2 points of error. They stay, so that the chart never shows a price that goes up with the mileage. Colours and the clean title mark did not help, so the form does not ask for them.
+The rules "more miles never raise the price" and "a newer year never lowers it" cost 0.1 to 0.2 points of median error. They stay, so that the chart never shows a price that goes up with the mileage. Colours took the median error from 12.8% to 12.6% in an early version and left the mean error as it was, and the clean title mark made both slightly worse. The form asks for neither.
 
 The first attempt at the demo was one LightGBM model of the large pipeline, 2,000 trees. It took 33 MB as JSON, with a median error of 13.1% on all 4,009 cars in five unseen parts.
 
