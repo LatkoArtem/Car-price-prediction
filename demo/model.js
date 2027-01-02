@@ -123,7 +123,7 @@ export function createModel(json) {
       const x = row(car), log = sum(price, x), width = Math.max(json.minSpread, sum(spread, x))
       return { price: Math.exp(log), low: Math.exp(log - json.below * width), high: Math.exp(log + json.above * width) }
     },
-    /** What moved the price away from the average car, in dollars. The parts add up to price - start exactly. */
+    /** What moved the price away from the start, in dollars. The start is its average answer. It averages logarithms, so this is lower than the average price. The parts add up to price - start exactly. */
     explain(car) {
       const phi = shap(price, row(car)), start = Math.exp(phi[features.length])
       let log = 0

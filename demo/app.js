@@ -1,69 +1,77 @@
 import { createModel } from './model.js'
+import { closest, fromLink, judge, milesAxis, priceAxis, readNumber, scaleOf, toLink } from './facts.js'
 
 const $ = id => document.getElementById(id)
 const TEXT = {
   en: {
     name: 'Used car price', code: 'Code on GitHub', question: 'What is this car worth?', title: 'What is this car worth?',
     brand: 'Make', model: 'Model', year: 'Year', yearSlider: 'Year, slider', miles: 'Mileage', milesSlider: 'Mileage, slider', mi: 'mi',
-    engine: 'Engine', gearbox: 'Gearbox', automatic: 'Automatic', manual: 'Manual', accidents: 'Accidents', none: 'None', some: '1 or more',
+    engine: 'Engine', gearbox: 'Gearbox', automatic: 'Automatic', manual: 'Manual', accidents: 'Reported accidents', none: 'None', some: '1 or more',
     test: 'Test it on a listing it never saw', why: 'What moved the price', chart: 'Price by mileage and year', similar: 'Similar listings', trust: 'How far to trust it',
-    yearHint: (a, b) => a === b ? `only ${a} in the data` : `${a} to ${b}`, milesHint: () => '',
+    yearHint: (a, b) => a === b ? `only ${a} in the data` : `${a} to ${b}`, milesHint: () => '', milesLimit: n => `from 0 to ${num(n)}`, onlyBox: manual => manual ? 'manual only' : 'automatic only',
     mileage: n => `${num(n)}\u00a0${n === 1 ? 'mile' : 'miles'}`,
-    liters: v => `${v.toFixed(1)}\u00a0L`, cyl: n => `${n}\u00a0cylinders`, hp: n => `${n}\u00a0hp`, noEngine: 'Not stated in the listings',
+    liters: v => `${v.toFixed(1)}\u00a0L`, cyl: n => `${n}\u00a0cylinders`, hp: n => `${n}\u00a0hp`, noEngine: 'Not stated in the listings', someEngine: 'engine not stated',
     fuel: { 'Flex fuel': 'flex fuel', Hybrid: 'hybrid', 'Plug-in hybrid': 'plug-in hybrid', Diesel: 'diesel', Electric: 'Electric', Hydrogen: 'Hydrogen' },
-    low: 'low', high: 'high', dots: 'Grey dots are the similar listings below.',
+    low: 'low', high: 'high', dots: (off, years) => `Grey dots are the similar listings below${years ? ', other years included' : ''}.${off ? ` ${off} of them ${off === 1 ? 'is' : 'are'} off the scale.` : ''}`,
     range: 'Eight out of ten asking prices fall inside a range like this.',
-    few: n => n === 0 ? '<b>No similar listings.</b> The model leans on the make and the engine, so the range is wider.' : `<b>Only ${n} similar ${n === 1 ? 'listing' : 'listings'}</b> within three years, so the range is wider.`,
-    doubt: 'Do not trust this one', apart: more => `<b>Do not trust this one.</b> Every listing of this model from those years asks ${more ? 'more' : 'less'} than the range.`,
+    few: (n, year, other) => `<b>${n ? `Only ${n}` : 'No'} ${other ? 'other ' : ''}${n === 1 ? 'listing' : 'listings'} of this model within three years of ${year}.</b> With so few, an estimate is usually less accurate.`,
+    closest: above => `<b>All five similar listings ask ${above ? 'more' : 'less'} than this range,</b> but not every listing of this model does.`,
+    doubt: 'The listings say otherwise',
+    apart: ({ count, above, years: [a, b], edge }, other) => `${count === 1 ? 'The only' : count === 2 ? 'Both' : `All ${count}`} ${other ? 'other ' : ''}${count === 1 ? 'listing' : 'listings'} of this model from ${a === b ? a : `${a} to ${b}`} ${count === 1 ? `asks ${cash(edge)}.` : `ask ${above ? 'more' : 'less'} than the range, ${above ? `${cash(edge)} at the least` : `${cash(edge)} at the most`}.`}`,
     spoken: (car, price, low, high) => `${car}: ${price}, range from ${low} to ${high}`,
     checked: (price, off, inside) => `The seller asked <i></i><b>${price}</b>. The estimate is ${off} and the asking price is <b>${inside ? 'inside' : 'outside'} the range</b>. This listing was set aside before training.`,
     over: p => `${p}% higher`, under: p => `${p}% lower`, same: 'the same',
-    start: 'Average car in the data', end: 'This car',
+    start: 'Where the model starts', startIs: 'before it knows the car', end: 'This car',
     parts: { model: 'Model', year: 'Year', miles: 'Mileage', engine: 'Engine', gearbox: 'Gearbox', accident: 'Accidents' },
-    accidentIs: v => v ? 'At least one reported' : 'None reported', hadAccident: 'accident reported',
-    chartSub: (year, a, b) => `Everything else stays as in the form. The shaded band is the range for ${year}, the dots are listings of this model from ${a} to ${b}. Choose a point to set the mileage.`,
+    accidentIs: v => v ? '1 or more reported' : 'None reported', hadAccident: 'accident\u00a0reported',
+    chartSub: (year, a, b) => `Everything else stays as in the form. The shaded band is the range for ${year}, the dots are listings of this model from ${a === b ? a : `${a} to ${b}`}. Choose a point to set the mileage.`,
+    chartOver: (n, price) => n === 1 ? ` The triangle at the top is a listing for ${price}.` : ` The triangles at the top are ${n} listings above ${price}.`,
     chartLabel: (car, a, b, m) => `${car}: ${a} with no mileage, ${b} with ${m}.`,
-    similarSub: n => n ? `The closest in year, mileage and engine out of ${n} ${n === 1 ? 'listing' : 'listings'} of this model. Choose one to fill in the form.` : 'There are no other listings of this model in the data.',
+    similarSub: (n, other) => n === 0 ? 'There are no other listings of this model in the data.' : n === 1 ? `The only ${other ? 'other ' : ''}listing of this model in the data. Choose it to fill in the form.` : `The closest in year, mileage and engine out of ${n} ${other ? 'other ' : ''}listings of this model. Choose one to fill in the form.`,
     trustSub: s => `Before training, ${s.cars} listings were set aside. Half of the estimates for them are within ${s.median}% of the asking price.`,
-    trustHead: ['Asking price', 'Listings', 'Typical error', 'Inside the range'], tiers: (a, b) => [`Under ${a}`, `${a} to ${b}`, `Over ${b}`], all: 'All',
+    trustHead: ['Asking price', 'Listings', 'Typical error', 'Inside the range'], tiers: (a, b) => [`Under ${short(a)}`, `${short(a)} to ${short(b)}`, `Over ${short(b)}`], all: 'All',
     about: 'A study project, not an appraisal. It knows asking prices from the US market in 2023, in US dollars, and nothing about the condition of a particular car. The model runs in your browser and sends nothing anywhere.',
     source: 'Data: <a href="https://www.kaggle.com/datasets/taeefnajib/used-car-price-prediction-dataset">Used Car Price Prediction Dataset</a> by Taeef Najib, 4,009 listings, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, shortened here. Its author mixed real listings with synthetic ones and did not mark which are which.',
-    broken: 'The model did not load.', again: 'Try again', to: 'to',
+    loading: 'Loading the model…', broken: 'The model did not load.', brokenWhy: 'Check the connection and try again.', again: 'Try again', to: 'to',
   },
   uk: {
     name: 'Ціна вживаного авто', code: 'Код на GitHub', question: 'Скільки коштує це авто?', title: 'Скільки коштує це авто?',
     brand: 'Марка', model: 'Модель', year: 'Рік', yearSlider: 'Рік, повзунок', miles: 'Пробіг', milesSlider: 'Пробіг, повзунок', mi: 'миль',
-    engine: 'Двигун', gearbox: 'Коробка', automatic: 'Автомат', manual: 'Механіка', accidents: 'Аварії', none: 'Не було', some: 'Були',
-    test: 'Перевірити на новому оголошенні', why: 'Що вплинуло на ціну', chart: 'Ціна залежно від пробігу й року', similar: 'Схожі оголошення', trust: 'Наскільки цьому вірити',
-    yearHint: (a, b) => a === b ? `у даних лише ${a}` : `від ${a} до ${b}`, milesHint: n => `${num(Math.round(n * 1.609344 / 100) * 100)} км`,
+    engine: 'Двигун', gearbox: 'Коробка', automatic: 'Автомат', manual: 'Механіка', accidents: 'Аварії за оголошенням', none: 'Немає', some: 'Були',
+    test: 'Перевірити на авто, якого модель не бачила', why: 'Що вплинуло на ціну', chart: 'Ціна залежно від пробігу й року', similar: 'Схожі оголошення', trust: 'Наскільки цьому вірити',
+    yearHint: (a, b) => a === b ? `у даних лише ${a}` : `від ${a} до ${b}`, milesHint: n => `${num(Math.round(n * 1.609344 / 100) * 100)} км`, milesLimit: n => `від 0 до ${num(n)}`, onlyBox: manual => manual ? 'лише механіка' : 'лише автомат',
     mileage: n => `${num(n)}\u00a0${plural(n, 'миля', 'милі', 'миль')}`,
-    liters: v => `${v.toFixed(1).replace('.', ',')}\u00a0л`, cyl: n => `${n}\u00a0${plural(n, 'циліндр', 'циліндри', 'циліндрів')}`, hp: n => `${n}\u00a0к.\u00a0с.`, noEngine: 'В оголошеннях не вказано',
+    liters: v => `${v.toFixed(1).replace('.', ',')}\u00a0л`, cyl: n => `${n}\u00a0${plural(n, 'циліндр', 'циліндри', 'циліндрів')}`, hp: n => `${n}\u00a0к.\u00a0с.`, noEngine: 'В оголошеннях не вказано', someEngine: 'двигун не вказано',
     fuel: { 'Flex fuel': 'бензин або етанол', Hybrid: 'гібрид', 'Plug-in hybrid': 'гібрид із зарядкою', Diesel: 'дизель', Electric: 'Електричний', Hydrogen: 'Водневий' },
-    low: 'нижня межа', high: 'верхня межа', dots: 'Сірі точки: схожі оголошення, список нижче.',
+    low: 'нижня межа', high: 'верхня межа', dots: (off, years) => `Сірі точки: схожі оголошення зі списку нижче${years ? ', зокрема інших років' : ''}.${off ? ` ${off} з них не ${plural(off, 'вмістилося', 'вмістилися', 'вмістилися')} на шкалі.` : ''}`,
     range: 'У такий діапазон потрапляють вісім із десяти цін продавців.',
-    few: n => n === 0 ? '<b>Схожих оголошень немає.</b> Модель спирається на марку й двигун, тому діапазон ширший.' : `<b>Мало схожих: ${n}</b> у межах трьох років, тому діапазон ширший.`,
-    doubt: 'Не варто вірити', apart: more => `<b>Цій оцінці не варто вірити.</b> Усі оголошення цієї моделі тих років ${more ? 'дорожчі за верхню' : 'дешевші за нижню'} межу діапазону.`,
+    few: (n, year, other) => `<b>${n ? `Лише ${n} ${other ? plural(n, 'інше ', 'інші ', 'інших ') : ''}оголошення` : `Немає ${other ? 'інших ' : ''}оголошень`} цієї моделі в межах трьох років від ${year}-го.</b> Коли їх так мало, оцінка зазвичай менш точна.`,
+    closest: above => `<b>Усі п’ять схожих оголошень ${above ? 'дорожчі' : 'дешевші'} за цей діапазон,</b> але не всі оголошення цієї моделі такі ${above ? 'дорогі' : 'дешеві'}.`,
+    doubt: 'Оголошення кажуть інше',
+    apart: ({ count, above, years: [a, b], edge }, other) => `${count === 1 ? `Єдине ${other ? 'інше ' : ''}оголошення` : `${count === 2 ? 'Обидва' : `Усі ${count}`} ${other ? plural(count, 'інше ', 'інші ', 'інших ') : ''}${plural(count, 'оголошення', 'оголошення', 'оголошень')}`} цієї моделі за ${a === b ? `${a} рік` : `${a}–\u2060${b} роки`}${count === 1 ? `: ${cash(edge)}.` : ` ${above ? 'дорожчі' : 'дешевші'} за діапазон: ${above ? 'найменша' : 'найбільша'} ціна ${cash(edge)}.`}`,
     spoken: (car, price, low, high) => `${car}: ${price}, діапазон від ${low} до ${high}`,
     checked: (price, off, inside) => `Продавець просив <i></i><b>${price}</b>. Оцінка ${off}, ціна продавця <b>${inside ? 'в межах діапазону' : 'поза діапазоном'}</b>. Це оголошення відклали ще до навчання.`,
     over: p => `на ${p}% вища`, under: p => `на ${p}% нижча`, same: 'така сама',
-    start: 'Середнє авто в наборі', end: 'Це авто',
+    start: 'Звідки модель починає', startIs: 'ще нічого не знає про авто', end: 'Це авто',
     parts: { model: 'Модель', year: 'Рік', miles: 'Пробіг', engine: 'Двигун', gearbox: 'Коробка', accident: 'Аварії' },
-    accidentIs: v => v ? 'Була щонайменше одна' : 'Не повідомляли', hadAccident: 'була аварія',
-    chartSub: (year, a, b) => `Решта ознак така, як у формі. Зафарбована смуга: діапазон для ${year} року, точки: оголошення цієї моделі ${a}–${b} років. Виберіть місце на графіку, щоб задати пробіг.`,
+    accidentIs: v => v ? 'За оголошенням були' : 'За оголошенням немає', hadAccident: 'була\u00a0аварія',
+    chartSub: (year, a, b) => `Решта ознак така, як у формі. Зафарбована смуга: діапазон для ${year} року, точки: оголошення цієї моделі ${a === b ? `${a} року` : `${a}–\u2060${b} років`}. Виберіть місце на графіку, щоб задати пробіг.`,
+    chartOver: (n, price) => n === 1 ? ` Трикутник угорі: оголошення за ${price}.` : ` Трикутники вгорі: ${n} ${plural(n, 'оголошення', 'оголошення', 'оголошень')}, дорожчі за ${price}.`,
     chartLabel: (car, a, b, m) => `${car}: ${a} без пробігу, ${b}, якщо пробіг ${m}.`,
-    similarSub: n => n ? `Найближчі за роком, пробігом і двигуном. Оголошень цієї моделі в наборі: ${n}. Виберіть будь-яке, щоб заповнити форму.` : 'Інших оголошень цієї моделі в наборі немає.',
+    similarSub: (n, other) => n === 0 ? 'Інших оголошень цієї моделі в наборі немає.' : n === 1 ? `У наборі лише одне ${other ? 'інше ' : ''}оголошення цієї моделі. Виберіть його, щоб заповнити форму.` : `Найближчі за роком, пробігом і двигуном. ${other ? 'Інших оголошень' : 'Оголошень'} цієї моделі в наборі: ${n}. Виберіть будь-яке, щоб заповнити форму.`,
     trustSub: s => `До навчання ми відклали ${s.cars} оголошень. Для половини з них оцінка відрізняється від ціни продавця не більше ніж на ${String(s.median).replace('.', ',')}%.`,
-    trustHead: ['Ціна продавця', 'Оголошень', 'Типова похибка', 'У діапазоні'], tiers: (a, b) => [`До ${a}`, `${a}–${b}`, `Понад ${b}`], all: 'Усі',
+    trustHead: ['Ціна продавця', 'Авто', 'Типова похибка', 'У\u00a0діапазоні'], tiers: (a, b) => [`До ${short(a)}`, `${num(a / 1000)}–${short(b)}`, `Понад ${short(b)}`], all: 'Усі',
     about: 'Це навчальний проєкт, а не оцінка вартості. Він знає ціни оголошень на ринку США 2023 року, у доларах США, і нічого не знає про стан конкретного авто. Модель працює у вашому браузері й нічого нікуди не надсилає.',
     source: 'Дані: <a href="https://www.kaggle.com/datasets/taeefnajib/used-car-price-prediction-dataset">Used Car Price Prediction Dataset</a>, автор Taeef Najib, 4009 оголошень, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, тут скорочено. Автор набору змішав справжні оголошення із синтетичними й не позначив, які з них які.',
-    broken: 'Модель не завантажилася.', again: 'Спробувати ще раз', to: 'до',
+    loading: 'Завантажуємо модель…', broken: 'Модель не завантажилася.', brokenWhy: 'Перевірте з’єднання і спробуйте ще раз.', again: 'Спробувати ще раз', to: 'до',
   },
 }
 
 let lang = 'en', t = TEXT.en
 let model, data                 // the trees; the listings as columns: brand, model, trim, year, miles, engine, manual, accident, price, unseen
-let car = {}                    // what the form says: brand, model, year, miles, engine (a number in data.engines), manual, accident
-let testing = null              // the set-aside listing on screen, if the button brought it here
+let car                         // what the form says: brand, model, year, miles, engine (a number in data.engines), manual, accident
+let testing = null              // the set-aside listing on screen, if the button or the address brought it here
+let home                        // the address of the first car, which needs no #
 
 const plural = (n, one, few, many) => ({ one, few }[new Intl.PluralRules('uk').select(n)] ?? many)
 const num = n => n.toLocaleString(lang === 'uk' ? 'uk-UA' : 'en-US')
@@ -77,7 +85,7 @@ const place = (e, share) => { e.style.left = `${share * 100}%`; return e }
 // ------------------------------------------------------------------------------------------- what the data allows
 const rowsOf = (brand, name) => data.rows.filter(i => data.brands[data.brand[i]] === brand && data.models[data.model[i]] === name)
 const span = list => [Math.min(...list), Math.max(...list)]
-const near = (rows, year) => rows.filter(i => Math.abs(data.year[i] - year) <= 3)
+const MOST_MILES = 400000
 
 /** Engines that this model had in cars of about that year. If there were none, those of the closest year. */
 function enginesFor(rows, year) {
@@ -92,14 +100,14 @@ function enginesFor(rows, year) {
   return all.filter(e => gap(e) <= limit).sort((a, b) => gap(a) - gap(b) || b.count - a.count)
 }
 
-function engineName(id) {
+function engineName(id, unknown = t.noEngine) {
   const [liters, cyl, hp, fuel] = data.engines[id], parts = []
   if (fuel === 'Electric' || fuel === 'Hydrogen') parts.push(t.fuel[fuel])
   if (liters) parts.push(t.liters(liters))
   if (cyl) parts.push(t.cyl(cyl))
   if (hp) parts.push(t.hp(hp))
   if (parts.length && t.fuel[fuel] && fuel !== 'Electric' && fuel !== 'Hydrogen') parts.push(t.fuel[fuel])
-  return parts.join(', ') || t.noEngine
+  return parts.join(', ') || unknown
 }
 
 const asCar = c => { const [liters, cyl, hp, fuel] = data.engines[c.engine]; return { ...c, liters, cyl, hp, fuel } }
@@ -111,7 +119,7 @@ function settle() {
   if (!names.includes(car.model)) car.model = names.reduce((a, b) => data.tree[car.brand][b] > data.tree[car.brand][a] ? b : a)
   const rows = rowsOf(car.brand, car.model), [from, to] = span(rows.map(i => data.year[i]))
   car.year = Math.min(to, Math.max(from, car.year))
-  car.miles = Math.min(400000, Math.max(0, car.miles))
+  car.miles = Math.min(MOST_MILES, car.miles)
   const engines = enginesFor(rows, car.year)
   if (!engines.some(e => e.id === car.engine)) car.engine = engines[0].id
   const boxes = new Set(rows.filter(i => data.engine[i] === car.engine).map(i => data.manual[i]))
@@ -137,9 +145,33 @@ function showForm({ from, to, engines, boxes }) {
   if (document.activeElement !== $('year')) $('year').value = car.year
   if (document.activeElement !== $('miles')) $('miles').value = num(car.miles)
   $('year-hint').textContent = t.yearHint(from, to)
-  $('miles-hint').textContent = t.milesHint(car.miles)
+  wrong('year', false)
+  wrong('miles', false)
   for (const input of document.querySelectorAll('[name=manual]')) { input.checked = +input.value === car.manual; input.disabled = !boxes.has(+input.value) }
+  $('gearbox-hint').textContent = boxes.size === 1 ? t.onlyBox(car.manual) : ''
   for (const input of document.querySelectorAll('[name=accident]')) input.checked = +input.value === car.accident
+}
+
+/** Marks a field that holds something else than a number within its limits, and tells the limits. `limits` keeps them in sight when the field already has a good number again. */
+function wrong(id, yes, limits = yes) {
+  $(id).setAttribute('aria-invalid', yes)
+  if (id === 'miles') $('miles-hint').textContent = limits ? t.milesLimit(MOST_MILES) : t.milesHint(car.miles)
+}
+
+/** A typed number. One that makes sense is priced at once. Anything else leaves the price alone and, on leaving the field, gives way to the closest number that does. */
+function typed(id, limits) {
+  const input = $(id), fits = v => v !== null && v >= limits()[0] && v <= limits()[1]
+  input.oninput = () => {
+    const v = readNumber(input.value), unfinished = input.value.trim().length < (id === 'year' ? 4 : 1)
+    if (fits(v)) change({ [id]: v }); else wrong(id, !unfinished)
+  }
+  input.onchange = () => {
+    const v = readNumber(input.value), odd = !fits(v) && input.value.trim() !== ''
+    if (v !== null && odd) change({ [id]: v })
+    input.value = id === 'year' ? car.year : num(car.miles)
+    wrong(id, false, odd)
+  }
+  input.onblur = () => { input.value = id === 'year' ? car.year : num(car.miles) }
 }
 
 // ------------------------------------------------------------------------------------------- the answer
@@ -157,34 +189,30 @@ function showPrice(value) {
   frame = requestAnimationFrame(step)
 }
 
-function closest(rows) {
-  const hp = i => data.engines[data.engine[i]][2], mine = data.engines[car.engine][2]
-  const gap = i => Math.abs(data.year[i] - car.year) / 3 + Math.abs(data.miles[i] - car.miles) / 25000 + (hp(i) && mine ? Math.abs(Math.log(hp(i) / mine)) * 5 : data.engine[i] === car.engine ? 0 : .7)
-    + (data.accident[i] !== car.accident) * .3 + (data.manual[i] !== car.manual) * .3
-  return rows.filter(i => i !== testing).map(i => [gap(i), i]).sort((a, b) => a[0] - b[0]).slice(0, 5).map(([, i]) => i)
-}
-
 /** Highlights one listing everywhere it is drawn. */
 const point = (i, on) => document.querySelectorAll(`[data-listing="${i}"]`).forEach(e => e.classList.toggle('on', on))
 
 function showScale({ low, high, price }, similar) {
-  const prices = similar.map(i => data.price[i]), asked = testing === null ? [] : [data.price[testing]], pad = (high - low) * .35
-  const from = Math.max(0, Math.min(low - pad, ...prices.filter(p => p > low - 3 * pad), ...asked)), to = Math.max(high + pad, ...prices.filter(p => p < high + 3 * pad), ...asked)
+  const asked = testing === null ? null : data.price[testing], [from, to] = scaleOf({ low, high }, (asked === null ? similar : [...similar, testing]).map(i => data.price[i]))
   const at = v => .02 + .96 * (v - from) / (to - from)
   const box = $('scale')
   if (!box.children.length) box.append(el('div', { className: 'band' }), el('div', { className: 'here' }), el('div', { className: 'end lower' }), el('div', { className: 'end upper' }))
-  box.querySelectorAll('.dot, .asked').forEach(e => e.remove())
+  box.querySelectorAll('.dot, .asked, .far').forEach(e => e.remove())
   const [band, here, lower, upper] = box.children
   place(band, at(low)).style.width = `${(at(high) - at(low)) * 100}%`
   place(here, at(price))
-  place(lower, at(low)).replaceChildren(usd(low), el('small', { textContent: t.low }))
-  place(upper, at(high)).replaceChildren(usd(high), el('small', { textContent: t.high }))
+  for (const [end, v, name] of [[lower, low, t.low], [upper, high, t.high]]) {
+    end.style.setProperty('--at', `${at(v) * 100}%`)
+    end.replaceChildren(usd(v), el('small', { textContent: name }))
+  }
   for (const i of similar) if (data.price[i] >= from && data.price[i] <= to) {
     const dot = place(el('div', { className: 'dot', title: `${cash(data.price[i])}, ${data.year[i]} ${data.models[data.model[i]]}` }), at(data.price[i]))
     dot.dataset.listing = i
     box.append(dot)
   }
-  for (const v of asked) box.append(place(el('div', { className: 'asked' }), at(v)))
+  if (asked === null) return
+  box.append(place(el('div', { className: 'asked' }), Math.min(1, Math.max(0, at(asked)))))
+  if (asked < from || asked > to) box.append(el('div', { className: asked < from ? 'far left' : 'far right', textContent: asked < from ? `\u2190 ${cash(asked)}` : `${cash(asked)} \u2192` }))
 }
 
 const WHY = ['start', 'model', 'engine', 'year', 'miles', 'accident', 'gearbox', 'end']      // a fixed order: rows must not jump while a slider moves
@@ -192,7 +220,7 @@ function showWhy() {
   const { start, price, parts } = model.explain(asCar(car)), first = hundreds(start), last = hundreds(price)
   const dollars = Object.fromEntries(parts.map(p => [p.name, hundreds(p.dollars)])), biggest = Object.keys(dollars).reduce((a, b) => Math.abs(dollars[b]) > Math.abs(dollars[a]) ? b : a)
   dollars[biggest] += last - first - Object.values(dollars).reduce((a, b) => a + b, 0)      // rounding must not break the sum
-  const detail = { model: `${car.brand} ${car.model}`, year: car.year, miles: t.mileage(car.miles), engine: engineName(car.engine), gearbox: car.manual ? t.manual : t.automatic, accident: t.accidentIs(car.accident) }
+  const detail = { start: t.startIs, model: `${car.brand} ${car.model}`, year: car.year, miles: t.mileage(car.miles), engine: engineName(car.engine), gearbox: car.manual ? t.manual : t.automatic, accident: t.accidentIs(car.accident) }
   let sum = first
   const steps = WHY.map(name => name === 'start' ? [first, first] : name === 'end' ? [last, last] : [sum, sum += dollars[name]])
   const [low, high] = span(steps.flat()), share = v => .01 + .98 * (v - low) / (high - low || 1)
@@ -209,10 +237,10 @@ function showWhy() {
 }
 
 function showSimilar(similar, total) {
-  $('similar-sub').textContent = t.similarSub(total)
+  $('similar-sub').textContent = t.similarSub(total, testing !== null)
   $('similar').replaceChildren(...similar.map(i => {
     const b = el('button', { type: 'button' }, el('b', { textContent: `${data.year[i]} ${data.trims[data.trim[i]]}` }), el('b', { className: 'cost', textContent: cash(data.price[i]) }),
-      el('span', { textContent: [t.mileage(data.miles[i]), engineName(data.engine[i]), data.accident[i] ? t.hadAccident : ''].filter(Boolean).join(' · ') }))
+      el('span', { textContent: [t.mileage(data.miles[i]), engineName(data.engine[i], t.someEngine), data.accident[i] ? t.hadAccident : ''].filter(Boolean).join(' · ') }))
     b.onclick = () => { testing = null; car = listing(i); update(); $('car').scrollIntoView({ block: 'center' }) }
     b.onpointerenter = b.onfocus = () => point(i, true)
     b.onpointerleave = b.onblur = () => point(i, false)
@@ -226,31 +254,30 @@ let chart                       // what the pointer needs: scales and the functi
 const NS = 'http://www.w3.org/2000/svg'
 const svg = (tag, attrs, ...kids) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); e.append(...kids); return e }
 
-function step(top, parts) {
-  const raw = top / parts, unit = 10 ** Math.floor(Math.log10(raw))
-  return [1, 2, 2.5, 5, 10].find(k => k * unit >= raw) * unit
-}
-
+const ruler = document.createElement('canvas').getContext('2d')
 function showChart({ rows, from, to }) {
-  const box = $('chart'), W = box.clientWidth, H = box.clientHeight, left = 52, right = 48, bottom = 28, top = 12
-  const maxMiles = car.miles > 200000 ? 400000 : car.miles > 150000 ? 200000 : 150000, points = 61, stop = i => i * maxMiles / (points - 1)
   const oldest = Math.max(from, car.year - 4), newest = Math.min(to, car.year + 4), other = [...new Set([oldest, newest])].filter(y => y !== car.year)
+  const listings = rows.filter(i => data.year[i] >= oldest && data.year[i] <= newest), maxMiles = milesAxis([car.miles, ...listings.map(i => data.miles[i])]), points = 61, stop = i => i * maxMiles / (points - 1)
   const curve = year => {                 // moving along the mileage does not change the curves, so they are kept
     const key = JSON.stringify([car.brand, car.model, year, car.engine, car.manual, car.accident, maxMiles])
     if (!curves.has(key)) { if (curves.size > 60) curves.clear(); curves.set(key, Array.from({ length: points }, (_, i) => model.predict(asCar({ ...car, year, miles: stop(i) })))) }
     return curves.get(key)
   }
   const mine = curve(car.year), others = other.map(year => ({ year, line: curve(year) }))
-  const highest = Math.max(...mine.map(p => p.high), ...others.map(o => o.line[0].price)), gap = step(highest, 4), maxPrice = Math.ceil(highest / gap) * gap
+  const { gap, end: maxPrice } = priceAxis(Math.max(...mine.map(p => p.high), ...others.map(o => o.line[0].price)), listings.map(i => data.price[i]))
+  const box = $('chart'), W = box.clientWidth, H = box.clientHeight, right = 48, bottom = 28, top = 12, prices = Array.from({ length: Math.round(maxPrice / gap) + 1 }, (_, i) => i * gap)
+  ruler.font = `13px ${getComputedStyle(box).fontFamily}`
+  const left = Math.ceil(Math.max(...prices.map(v => ruler.measureText(short(v)).width))) + 12, tick = [50000, 100000].find(k => maxMiles % k === 0 && (W - left - right) * k / maxMiles > 110) ?? maxMiles / 2       // room for the last label, which is the longest
   const x = m => left + m / maxMiles * (W - left - right), y = p => H - bottom - Math.min(1, p / maxPrice) * (H - bottom - top)
   const dots = (line, key) => line.map((p, i) => `${x(stop(i)).toFixed(1)} ${y(p[key]).toFixed(1)}`)
   const path = line => `M${dots(line, 'price').join('L')}`
   const parts = []
-  for (let v = 0; v <= maxPrice; v += gap) parts.push(svg('line', { class: 'grid', x1: left, x2: W - right, y1: y(v), y2: y(v) }), svg('text', { x: left - 8, y: y(v) + 4, 'text-anchor': 'end' }, short(v)))
-  for (let m = 0; m <= maxMiles; m += maxMiles / (W < 500 ? 2 : maxMiles === 150000 ? 3 : 4)) parts.push(svg('text', { x: x(m), y: H - 6, 'text-anchor': m ? m === maxMiles ? 'end' : 'middle' : 'start' }, m ? t.mileage(m) : '0'))
+  for (const v of prices) parts.push(svg('line', { class: 'grid', x1: left, x2: W - right, y1: y(v), y2: y(v) }), svg('text', { x: 0, y: y(v) + 4 }, short(v)))
+  for (let m = 0; m <= maxMiles; m += tick) parts.push(svg('text', { x: m === maxMiles ? W : x(m), y: H - 6, 'text-anchor': m ? m === maxMiles ? 'end' : 'middle' : 'start' }, m === maxMiles ? t.mileage(m) : num(m)))
   parts.push(svg('path', { class: 'area', d: `M${[...dots(mine, 'high'), ...dots(mine, 'low').reverse()].join('L')}Z` }))
-  for (const i of rows) if (data.miles[i] <= maxMiles && data.price[i] <= maxPrice && data.year[i] >= oldest && data.year[i] <= newest) parts.push(svg('circle', { class: 'listing', cx: x(data.miles[i]), cy: y(data.price[i]), r: 4.5, 'data-listing': i }))
-  for (const o of others) parts.push(svg('path', { d: path(o.line) }))
+  const over = listings.filter(i => data.price[i] > maxPrice)
+  for (const i of listings) parts.push(over.includes(i) ? svg('path', { class: 'listing', d: `M${x(data.miles[i])} ${top - 12}l8 13h-16z`, 'data-listing': i }) : svg('circle', { class: 'listing', cx: x(data.miles[i]), cy: y(data.price[i]), r: 4.5, 'data-listing': i }))
+  for (const o of others) parts.push(svg('path', { class: 'other', d: path(o.line) }))
   parts.push(svg('path', { class: 'this', d: path(mine) }))
   // Year names at the right end, pushed apart when the lines end close together
   const names = [...others.map(o => ({ year: o.year, y: y(o.line.at(-1).price) })), { year: car.year, y: y(mine.at(-1).price), mine: true }].sort((a, b) => a.y - b.y)
@@ -260,12 +287,13 @@ function showChart({ rows, from, to }) {
   for (const n of names) parts.push(svg('text', { class: n.mine ? 'year this' : 'year', x: W - right + 8, y: n.y + 5 }, n.year))
   const now = model.predict(asCar(car))
   parts.push(svg('circle', { class: 'now', cx: x(car.miles), cy: y(now.price), r: 9 }))
+  $('chart-now').replaceChildren(el('b', { textContent: usd(now.price) }), ` ${usd(now.low)} ${t.to} ${usd(now.high)} `, el('strong', { textContent: t.doubt }))
   const label = t.chartLabel(`${car.year} ${car.brand} ${car.model}`, usd(mine[0].price), usd(mine.at(-1).price), t.mileage(maxMiles))
-  $('chart-sub').textContent = t.chartSub(car.year, oldest, newest)
+  $('chart-sub').textContent = t.chartSub(car.year, oldest, newest) + (over.length ? t.chartOver(over.length, cash(over.length === 1 ? data.price[over[0]] : maxPrice)) : '')
   box.replaceChildren(svg('svg', { role: 'img', 'aria-label': label }, ...parts), el('div', { className: 'tip' }))
   chart = { x, y, left, right, W, H, bottom, top, maxMiles }
 }
-const short = v => v === 0 ? cash(0) : lang === 'uk' ? (v >= 1e6 ? `${num(v / 1e6)} млн` : `${num(v / 1000)} тис.`) : v >= 1e6 ? `$${v / 1e6}M` : `$${v / 1000}k`
+const short = v => v === 0 ? cash(0) : lang === 'uk' ? (v >= 1e6 ? `${num(v / 1e6)}\u00a0млн\u00a0$` : `${num(v / 1000)}\u00a0тис.\u00a0$`) : v >= 1e6 ? `$${v / 1e6}M` : `$${v / 1000}k`
 
 const milesAt = e => {
   const share = (e.clientX - $('chart').getBoundingClientRect().left - chart.left) / (chart.W - chart.left - chart.right)
@@ -285,37 +313,44 @@ const leave = () => { $('chart').querySelector('.tip')?.classList.remove('on'); 
 
 // ------------------------------------------------------------------------------------------- everything together
 function showTrust() {
-  const { score } = data, pct = v => `${lang === 'uk' ? String(v).replace('.', ',') : v}%`, names = t.tiers(usd(score.limits[0]), usd(score.limits[1]))
+  const { score } = data, pct = v => `${lang === 'uk' ? String(v).replace('.', ',') : v}%`, names = t.tiers(...score.limits)
   $('trust-sub').textContent = t.trustSub(score)
   const line = (name, s) => el('tr', {}, el('th', { scope: 'row', textContent: name }), el('td', { textContent: num(s.cars) }), el('td', { textContent: pct(s.median) }), el('td', { textContent: pct(s.inside) }))
   $('trust').replaceChildren(el('thead', {}, el('tr', {}, ...t.trustHead.map(h => el('th', { scope: 'col', textContent: h })))), el('tbody', {}, ...score.tiers.map((s, i) => line(names[i], s)), line(t.all, score)))
 }
 
-let speak
+const WARNING = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 1.5 21h21zM12 10v5M12 17.5v.5"/></svg>'
+let later
 function update() {
-  const known = settle(), answer = model.predict(asCar(car)), others = known.rows.filter(i => i !== testing), similar = closest(known.rows), name = `${car.year} ${car.brand} ${car.model}`
+  const known = settle(), answer = model.predict(asCar(car)), others = known.rows.filter(i => i !== testing), similar = closest(data, others, car), name = `${car.year} ${car.brand} ${car.model}`
   showForm(known)
-  $('car').replaceChildren(name, el('small', { textContent: testing === null ? `${t.mileage(car.miles)} · ${engineName(car.engine)}` : `${data.trims[data.trim[testing]]} · ${t.mileage(car.miles)}` }))
+  $('car').replaceChildren(name, el('small', { textContent: testing === null ? `${t.mileage(car.miles)} · ${engineName(car.engine, t.someEngine)}` : `${data.trims[data.trim[testing]]} · ${t.mileage(car.miles)}` }))
   showPrice(answer.price)
   showScale(answer, similar)
-  const around = near(others, car.year).length, asks = near(similar, car.year).map(i => data.price[i]), above = asks.length && Math.min(...asks) > answer.high, below = asks.length && Math.max(...asks) < answer.low
-  $('note').innerHTML = [above || below ? t.apart(above) : around < 5 ? t.few(around) : t.range, $('scale').querySelector('.dot') ? t.dots : ''].join(' ')
+  const asked = testing === null ? null : data.price[testing], inside = asked >= answer.low && asked <= answer.high
+  const view = judge(data, others, similar, car.year, answer), apart = view.says === 'all', doubt = apart && !inside        // a seller whose price is inside the range speaks for it
+  const dots = $('scale').querySelectorAll('.dot').length, grey = dots ? t.dots(similar.length - dots, view.mixed && view.says !== 'usual') : '', found = apart ? `<b>${t.doubt}.</b> ${t.apart(view, asked !== null)}` : view.says === 'closest' ? t.closest(view.above) : view.says === 'few' ? t.few(view.count, car.year, asked !== null) : t.range
+  $('note').innerHTML = doubt ? `${WARNING}<span>${found}${grey && `<small>${grey}</small>`}</span>` : `${apart ? t.apart(view, asked !== null) : found} ${grey}`
+  for (const id of ['answer', 'chart-now', 'dock']) $(id).classList.toggle('doubt', doubt)
   $('dock-car').textContent = name
-  $('dock-range').textContent = above || below ? t.doubt : `${usd(answer.low)} ${t.to} ${usd(answer.high)}`
+  $('dock-range').textContent = doubt ? t.doubt : `${usd(answer.low)} ${t.to} ${usd(answer.high)}`
   $('checked').hidden = testing === null
   if (testing !== null) {
-    const asked = data.price[testing], off = Math.round((answer.price / asked - 1) * 100)
-    $('checked').innerHTML = t.checked(cash(asked), off ? (off > 0 ? t.over(off) : t.under(-off)) : t.same, asked >= answer.low && asked <= answer.high)
+    const off = Math.round((answer.price / asked - 1) * 100)
+    $('checked').innerHTML = t.checked(cash(asked), off ? (off > 0 ? t.over(off) : t.under(-off)) : t.same, inside)
   }
   showWhy()
   showChart(known)
   showSimilar(similar, others.length)
-  clearTimeout(speak)
-  speak = setTimeout(() => { $('spoken').textContent = t.spoken(name, usd(answer.price), usd(answer.low), usd(answer.high)) }, 700)
+  clearTimeout(later)
+  later = setTimeout(() => {                 // not on every step of a slider
+    $('spoken').textContent = `${t.spoken(name, usd(answer.price), usd(answer.low), usd(answer.high))}.${doubt ? ` ${t.doubt}.` : ''}`
+    const link = toLink(car, testing)
+    if (link !== location.hash) history.replaceState(null, '', link === home ? location.pathname + location.search : link)
+  }, 400)
 }
 
 const change = part => { testing = null; Object.assign(car, part); update() }
-const digits = input => Number(input.value.replace(/\D/g, ''))
 
 function listen() {
   $('brand').onchange = e => change({ brand: e.target.value })
@@ -323,10 +358,8 @@ function listen() {
   $('engine').onchange = e => change({ engine: +e.target.value })
   $('year-range').oninput = e => change({ year: +e.target.value })
   $('miles-range').oninput = e => change({ miles: +e.target.value })
-  $('miles').oninput = e => change({ miles: digits(e.target) })
-  $('year').oninput = e => { if (digits(e.target) >= +$('year-range').min && digits(e.target) <= +$('year-range').max) change({ year: digits(e.target) }) }
-  $('year').onchange = e => { if (e.target.value) change({ year: digits(e.target) || car.year }); e.target.value = car.year }
-  $('year').onblur = $('miles').onblur = () => { $('year').value = car.year; $('miles').value = num(car.miles) }
+  typed('year', () => [+$('year-range').min, +$('year-range').max])
+  typed('miles', () => [0, MOST_MILES])
   for (const name of ['manual', 'accident']) document.querySelectorAll(`[name=${name}]`).forEach(i => { i.onchange = () => change({ [name]: +i.value }) })
   $('form').onsubmit = e => e.preventDefault()
   $('test').onclick = () => {
@@ -334,14 +367,23 @@ function listen() {
     testing = rest[Math.floor(Math.random() * rest.length)]
     car = listing(testing)
     update()
-    if (matchMedia('(max-width: 860px)').matches) $('car').scrollIntoView({ block: 'start' })
+    const { top, bottom } = $('checked').getBoundingClientRect()
+    if (top < 0 || bottom > innerHeight) $('car').scrollIntoView({ block: 'start' })
   }
   $('dock').onclick = () => $('car').scrollIntoView({ block: 'start' })
   $('chart').onpointermove = hover
   $('chart').onpointerleave = leave
   $('chart').onclick = e => change({ miles: milesAt(e) })
+  addEventListener('hashchange', () => { take(location.hash); update() })
   new ResizeObserver(() => { if (chart && chart.W !== $('chart').clientWidth) showChart(settle()) }).observe($('chart'))
   new IntersectionObserver(([e]) => $('dock').classList.toggle('away', e.isIntersecting || e.boundingClientRect.top < 0)).observe($('price'))
+}
+
+/** Takes the car from the address. An address without one means the Ford F-150 that the page starts with. */
+function take(hash) {
+  const link = fromLink(data, hash)
+  testing = link?.test ?? null
+  car = testing !== null ? listing(testing) : link?.car ?? { brand: 'Ford', model: 'F-150', year: 2019, miles: 45000, engine: -1, manual: 0, accident: 0 }
 }
 
 function speakLanguage(next) {
@@ -364,21 +406,24 @@ async function start() {
     data = { ...cars, score: trees.score, rows: cars.price.map((_, i) => i), tree: {} }
     for (const i of data.rows) { const names = data.tree[data.brands[data.brand[i]]] ??= {}, name = data.models[data.model[i]]; names[name] = (names[name] ?? 0) + 1 }
     model = createModel(trees)
-    car = { brand: 'Ford', model: 'F-150', year: 2019, miles: 45000, engine: -1, manual: 0, accident: 0 }
-    document.querySelectorAll('#form :disabled').forEach(e => { e.disabled = false })
+    take('')
+    settle()
+    home = toLink(car, null)
+    take(location.hash)
+    document.querySelectorAll('#form :disabled, #dock').forEach(e => { e.disabled = false })
     listen()
     update()
     showTrust()
-    $('dock').hidden = false
   } catch (error) {
     console.error(error)
-    $('price').replaceChildren()
-    $('note').replaceChildren(el('b', { textContent: t.broken }), ' ', el('button', { type: 'button', className: 'main-button', textContent: t.again, onclick: () => location.reload() }))
+    document.body.classList.add('broken')
+    $('failed').hidden = false
   }
   $('result').removeAttribute('aria-busy')
 }
 
 document.querySelectorAll('[data-lang]').forEach(b => { b.onclick = () => speakLanguage(b.dataset.lang) })
+$('again').onclick = () => location.reload()
 let saved
 try { saved = localStorage.getItem('car-price-language') } catch { /* private mode */ }
 speakLanguage(saved === 'uk' ? 'uk' : 'en')

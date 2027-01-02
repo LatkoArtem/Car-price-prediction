@@ -11,9 +11,9 @@ Pick a used car and get its price, a range around it and the reasons. The model 
 
 <img src="assets/screens/price.webp" alt="On the left a form with a 2019 Ford F-150, 45,000 miles. On the right its price in large type, $39,900, a bar with the range from $33,400 to $47,800 and a list of what moved the price" width="100%">
 
-| **12.1%** | **80.1%** | **53 kB** |
+| **12.1%** | **80.1%** | **54 kB** |
 |---|---|---|
-| median error on 4,009 cars, each priced by a model that had not seen it. If every car gets the median price, it is 48.3% | of asking prices are inside the range, on 800 cars set aside before this model was trained | to download the model, 164 kB unpacked |
+| median error on 4,009 cars, each priced by a model that had not seen it. If every car gets the median price, it is 48.3% | of asking prices are inside the range, on 800 cars set aside before this model was trained | to download the model, 164 kB unpacked. The listings beside it take 68 kB more |
 
 > [!NOTE]
 > This is a study project, not an appraisal. The data is from September 2023 and holds asking prices, not sale prices. [Its author mixed real listings with synthetic ones](https://www.kaggle.com/datasets/taeefnajib/used-car-price-prediction-dataset) and did not mark which are which, so the error on real listings alone is unknown.
@@ -23,13 +23,14 @@ Pick a used car and get its price, a range around it and the reasons. The model 
 ## What you can do with it
 
 - Change the make, model, year, mileage, engine, gearbox or accidents, and the price follows at once. The form offers only what the data has: a model never gets an engine it was not listed with.
-- See what moved the price: how many dollars the mileage, the year or an accident added or took away.
+- See what moved the price: how many dollars the mileage, the year or an accident added or took away. The count starts at $29,600, the model's average answer before it knows the car. The model averages logarithms, so this is less than the average price, $44,600.
 - Follow the price along the mileage for three model years, among the listings of the same model.
 - Press "Test it on a listing it never saw". It picks one of the 800 cars set aside before training and shows the estimate beside what the seller asked.
+- Send a link. The address of the page keeps the car, or the listing of the test.
 
-When there are few similar cars, the page says so and the range is wider. When all of them cost more or less than the range, it says not to trust the estimate.
+When a model has fewer than five listings within three years of the chosen one, the page says so. When every one of them asks more than the range, or every one asks less, the price turns grey and the page tells what they ask.
 
-<img src="assets/screens/chart.webp" alt="A chart of the price of a Jeep Wrangler against its mileage: a blue line for the chosen year with a shaded range, two grey lines for an older and a newer year, and grey dots for the listings" width="100%">
+<img src="assets/screens/chart.webp" alt="A chart of the price of a Jeep Wrangler against its mileage: a blue line for the chosen year with a shaded range, two dashed lines for an older and a newer year, and grey dots for the listings" width="100%">
 
 ## The small model against the large one
 
@@ -40,6 +41,8 @@ The large model is the pipeline of the original project: a classifier and three 
 | **Small, in the browser** | **12.1%** | **$8,772** | **$63,490** |
 | Large, `train.py` | 13.3% | $9,763 | $64,153 |
 | Median price for every car | 48.3% | $27,040 | $79,859 |
+
+The line of the large model is a run with `--nested 5`, which hides the scored cars from every stage. The plain run below also prints a score, on predictions that helped to choose the blend: 13.6%, $9,868 and $64,124 ([both runs](results/README.md#results)).
 
 Two things to keep in mind. The settings of the small one were chosen on 3,209 of these cars, which helps it a little; the 800 cars below are free of that. And being small is not what makes it closer, most likely it is the names. The large one takes the first word of a model name, so every Tesla is a "Model" and every Land Rover is a "Rover". When the small one gets only the first word too, its error in cross-validation goes from 12.2% to 13.0% ([what was tried](results/README.md#how-the-small-model-was-chosen)). The large one with full names has not been tried.
 
@@ -52,7 +55,7 @@ Two things to keep in mind. The settings of the small one were chosen on 3,209 o
 | Over $40,000 | 289 | 10.4% | 78.2% | 39% |
 | **All** | **800** | **11.8%** | **80.1%** | **44%** |
 
-The numbers are in [results/demo](results/demo), and one command makes them again.
+The numbers are in [results/demo](results/demo), and `python demo_model.py` makes them again.
 
 ## How it works
 
@@ -69,7 +72,7 @@ flowchart LR
 - **Price.** LightGBM learns the logarithm of the price. More miles or an accident can never raise it, and a newer year can never lower it.
 - **Range.** A second set of trees learns how large the error usually is for such a car. Cross-validated errors then tell how many of these to add on each side so that 80% of the cars fit (conformal prediction). Three separate models for the 10%, 50% and 90% quantiles were tried too: they needed a wider range for the same 80%.
 - **Reasons.** TreeSHAP splits the logarithm of the price between the features, and the split is turned into dollars that add up to the price.
-- **The same numbers everywhere.** [demo/model.js](demo/model.js) is about 140 lines without libraries. A test runs it on the 800 cars and compares every price, range and reason with LightGBM.
+- **The same numbers everywhere.** [demo/model.js](demo/model.js) is about 140 lines without libraries. A test runs it on the 800 cars and compares every price, range and reason with LightGBM. Another one goes through all 4,009 listings and checks what the page is about to say about each: how many listings of the same model there are within three years, from which years, and whether they ask more or less than the range.
 
 ## The original run
 
@@ -94,12 +97,12 @@ python -m venv .venv
 source .venv/bin/activate      # Windows: source .venv/Scripts/activate
 pip install -r requirements.txt
 python demo_model.py                 # the small model: writes demo/model.json and results/demo/, about a minute
-python train.py --folds 5 --bags 1   # the large one: writes tables to out/, about 13 minutes
+python train.py --folds 5 --bags 1   # the large one: writes tables to out/, about 13 minutes, with --nested 5 about an hour
 ```
 
-`python demo_model.py --compare` also repeats the comparison above. If the download fails, save `used_cars.csv` from [the dataset page](https://www.kaggle.com/datasets/taeefnajib/used-car-price-prediction-dataset) and add `--data used_cars.csv`.
+`python demo_model.py --compare` also scores the small model on all 4,009 cars again. It does not run the large one: its line comes from the saved [results/public/metrics.csv](results/public/metrics.csv). If the download fails, save `used_cars.csv` from [the dataset page](https://www.kaggle.com/datasets/taeefnajib/used-car-price-prediction-dataset) and add `--data used_cars.csv`.
 
-The tests use made-up cars and the files of the demo. They need Node for the JavaScript part:
+The tests use made-up cars and the files of the demo. They need Node for the JavaScript part. If Chrome is installed, they also open the page in both languages:
 
 ```bash
 python -m unittest -v
