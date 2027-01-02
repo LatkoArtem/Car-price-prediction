@@ -12,10 +12,10 @@ const TEXT = {
     mileage: n => `${num(n)}\u00a0${n === 1 ? 'mile' : 'miles'}`,
     liters: v => `${v.toFixed(1)}\u00a0L`, cyl: n => `${n}\u00a0cylinders`, hp: n => `${n}\u00a0hp`, noEngine: 'Not stated in the listings', someEngine: 'engine not stated',
     fuel: { 'Flex fuel': 'flex fuel', Hybrid: 'hybrid', 'Plug-in hybrid': 'plug-in hybrid', Diesel: 'diesel', Electric: 'Electric', Hydrogen: 'Hydrogen' },
-    low: 'low', high: 'high', dots: off => `Grey dots are the similar listings below${off ? `, ${off} of them ${off === 1 ? 'is' : 'are'} off the scale` : ''}.`,
+    low: 'low', high: 'high', dots: (off, years) => `Grey dots are the similar listings below${years ? ', other years included' : ''}.${off ? ` ${off} of them ${off === 1 ? 'is' : 'are'} off the scale.` : ''}`,
     range: 'Eight out of ten asking prices fall inside a range like this.',
     few: (n, year, other) => `<b>${n ? `Only ${n}` : 'No'} ${other ? 'other ' : ''}${n === 1 ? 'listing' : 'listings'} of this model within three years of ${year}.</b> With so few, an estimate is usually less accurate.`,
-    closest: above => `<b>All five similar listings ask ${above ? 'more' : 'less'} than this range,</b> but some others of this model ask ${above ? 'less' : 'more'}.`,
+    closest: above => `<b>All five similar listings ask ${above ? 'more' : 'less'} than this range,</b> but not every listing of this model does.`,
     doubt: 'The listings say otherwise',
     apart: ({ count, above, years: [a, b], edge }, other) => `${count === 1 ? 'The only' : count === 2 ? 'Both' : `All ${count}`} ${other ? 'other ' : ''}${count === 1 ? 'listing' : 'listings'} of this model from ${a === b ? a : `${a} to ${b}`} ${count === 1 ? `asks ${cash(edge)}.` : `ask ${above ? 'more' : 'less'} than the range, ${above ? `${cash(edge)} at the least` : `${cash(edge)} at the most`}.`}`,
     spoken: (car, price, low, high) => `${car}: ${price}, range from ${low} to ${high}`,
@@ -43,10 +43,10 @@ const TEXT = {
     mileage: n => `${num(n)}\u00a0${plural(n, 'миля', 'милі', 'миль')}`,
     liters: v => `${v.toFixed(1).replace('.', ',')}\u00a0л`, cyl: n => `${n}\u00a0${plural(n, 'циліндр', 'циліндри', 'циліндрів')}`, hp: n => `${n}\u00a0к.\u00a0с.`, noEngine: 'В оголошеннях не вказано', someEngine: 'двигун не вказано',
     fuel: { 'Flex fuel': 'бензин або етанол', Hybrid: 'гібрид', 'Plug-in hybrid': 'гібрид із зарядкою', Diesel: 'дизель', Electric: 'Електричний', Hydrogen: 'Водневий' },
-    low: 'нижня межа', high: 'верхня межа', dots: off => `Сірі точки: схожі оголошення зі списку нижче${off ? `, ${off} з них не ${plural(off, 'вмістилося', 'вмістилися', 'вмістилися')} на шкалі` : ''}.`,
+    low: 'нижня межа', high: 'верхня межа', dots: (off, years) => `Сірі точки: схожі оголошення зі списку нижче${years ? ', зокрема інших років' : ''}.${off ? ` ${off} з них не ${plural(off, 'вмістилося', 'вмістилися', 'вмістилися')} на шкалі.` : ''}`,
     range: 'У такий діапазон потрапляють вісім із десяти цін продавців.',
     few: (n, year, other) => `<b>${n ? `Лише ${n} ${other ? plural(n, 'інше ', 'інші ', 'інших ') : ''}оголошення` : `Немає ${other ? 'інших ' : ''}оголошень`} цієї моделі в межах трьох років від ${year}-го.</b> Коли їх так мало, оцінка зазвичай менш точна.`,
-    closest: above => `<b>Усі п’ять схожих оголошень ${above ? 'дорожчі' : 'дешевші'} за цей діапазон,</b> але серед інших оголошень цієї моделі є й ${above ? 'дешевші' : 'дорожчі'}.`,
+    closest: above => `<b>Усі п’ять схожих оголошень ${above ? 'дорожчі' : 'дешевші'} за цей діапазон,</b> але не всі оголошення цієї моделі такі ${above ? 'дорогі' : 'дешеві'}.`,
     doubt: 'Оголошення кажуть інше',
     apart: ({ count, above, years: [a, b], edge }, other) => `${count === 1 ? `Єдине ${other ? 'інше ' : ''}оголошення` : `${count === 2 ? 'Обидва' : `Усі ${count}`} ${other ? plural(count, 'інше ', 'інші ', 'інших ') : ''}${plural(count, 'оголошення', 'оголошення', 'оголошень')}`} цієї моделі за ${a === b ? `${a} рік` : `${a}–\u2060${b} роки`}${count === 1 ? `: ${cash(edge)}.` : ` ${above ? 'дорожчі' : 'дешевші'} за діапазон: ${above ? 'найменша' : 'найбільша'} ціна ${cash(edge)}.`}`,
     spoken: (car, price, low, high) => `${car}: ${price}, діапазон від ${low} до ${high}`,
@@ -152,10 +152,10 @@ function showForm({ from, to, engines, boxes }) {
   for (const input of document.querySelectorAll('[name=accident]')) input.checked = +input.value === car.accident
 }
 
-/** Lights up the limits of a field that holds something else. */
-function wrong(id, yes) {
+/** Marks a field that holds something else than a number within its limits, and tells the limits. `limits` keeps them in sight when the field already has a good number again. */
+function wrong(id, yes, limits = yes) {
   $(id).setAttribute('aria-invalid', yes)
-  if (id === 'miles') $('miles-hint').textContent = yes ? t.milesLimit(MOST_MILES) : t.milesHint(car.miles)
+  if (id === 'miles') $('miles-hint').textContent = limits ? t.milesLimit(MOST_MILES) : t.milesHint(car.miles)
 }
 
 /** A typed number. One that makes sense is priced at once. Anything else leaves the price alone and, on leaving the field, gives way to the closest number that does. */
@@ -169,7 +169,7 @@ function typed(id, limits) {
     const v = readNumber(input.value), odd = !fits(v) && input.value.trim() !== ''
     if (v !== null && odd) change({ [id]: v })
     input.value = id === 'year' ? car.year : num(car.miles)
-    wrong(id, odd)
+    wrong(id, false, odd)
   }
   input.onblur = () => { input.value = id === 'year' ? car.year : num(car.miles) }
 }
@@ -287,7 +287,7 @@ function showChart({ rows, from, to }) {
   for (const n of names) parts.push(svg('text', { class: n.mine ? 'year this' : 'year', x: W - right + 8, y: n.y + 5 }, n.year))
   const now = model.predict(asCar(car))
   parts.push(svg('circle', { class: 'now', cx: x(car.miles), cy: y(now.price), r: 9 }))
-  $('chart-now').replaceChildren(el('b', { textContent: usd(now.price) }), ` ${usd(now.low)} ${t.to} ${usd(now.high)}`)
+  $('chart-now').replaceChildren(el('b', { textContent: usd(now.price) }), ` ${usd(now.low)} ${t.to} ${usd(now.high)} `, el('strong', { textContent: t.doubt }))
   const label = t.chartLabel(`${car.year} ${car.brand} ${car.model}`, usd(mine[0].price), usd(mine.at(-1).price), t.mileage(maxMiles))
   $('chart-sub').textContent = t.chartSub(car.year, oldest, newest) + (over.length ? t.chartOver(over.length, cash(over.length === 1 ? data.price[over[0]] : maxPrice)) : '')
   box.replaceChildren(svg('svg', { role: 'img', 'aria-label': label }, ...parts), el('div', { className: 'tip' }))
@@ -329,9 +329,9 @@ function update() {
   showScale(answer, similar)
   const asked = testing === null ? null : data.price[testing], inside = asked >= answer.low && asked <= answer.high
   const view = judge(data, others, similar, car.year, answer), apart = view.says === 'all', doubt = apart && !inside        // a seller whose price is inside the range speaks for it
-  const dots = $('scale').querySelectorAll('.dot').length, found = apart ? `<b>${t.doubt}.</b> ${t.apart(view, asked !== null)}` : view.says === 'closest' ? t.closest(view.above) : view.says === 'few' ? t.few(view.count, car.year, asked !== null) : t.range
-  $('note').innerHTML = doubt ? `${WARNING}<span>${found}</span>` : [apart ? t.apart(view, asked !== null) : found, dots ? t.dots(similar.length - dots) : ''].join(' ')
-  for (const id of ['answer', 'dock']) $(id).classList.toggle('doubt', doubt)
+  const dots = $('scale').querySelectorAll('.dot').length, grey = dots ? t.dots(similar.length - dots, view.mixed && view.says !== 'usual') : '', found = apart ? `<b>${t.doubt}.</b> ${t.apart(view, asked !== null)}` : view.says === 'closest' ? t.closest(view.above) : view.says === 'few' ? t.few(view.count, car.year, asked !== null) : t.range
+  $('note').innerHTML = doubt ? `${WARNING}<span>${found}${grey && `<small>${grey}</small>`}</span>` : `${apart ? t.apart(view, asked !== null) : found} ${grey}`
+  for (const id of ['answer', 'chart-now', 'dock']) $(id).classList.toggle('doubt', doubt)
   $('dock-car').textContent = name
   $('dock-range').textContent = doubt ? t.doubt : `${usd(answer.low)} ${t.to} ${usd(answer.high)}`
   $('checked').hidden = testing === null

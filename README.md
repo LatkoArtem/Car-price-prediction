@@ -72,7 +72,7 @@ flowchart LR
 - **Price.** LightGBM learns the logarithm of the price. More miles or an accident can never raise it, and a newer year can never lower it.
 - **Range.** A second set of trees learns how large the error usually is for such a car. Cross-validated errors then tell how many of these to add on each side so that 80% of the cars fit (conformal prediction). Three separate models for the 10%, 50% and 90% quantiles were tried too: they needed a wider range for the same 80%.
 - **Reasons.** TreeSHAP splits the logarithm of the price between the features, and the split is turned into dollars that add up to the price.
-- **The same numbers everywhere.** [demo/model.js](demo/model.js) is about 140 lines without libraries. A test runs it on the 800 cars and compares every price, range and reason with LightGBM. Another one goes through all 4,009 listings and checks that what the page says about them is true.
+- **The same numbers everywhere.** [demo/model.js](demo/model.js) is about 140 lines without libraries. A test runs it on the 800 cars and compares every price, range and reason with LightGBM. Another one goes through all 4,009 listings and checks what the page is about to say about each: how many similar ones there are, from which years, and whether they ask more or less than the range.
 
 ## The original run
 
@@ -102,7 +102,7 @@ python train.py --folds 5 --bags 1   # the large one: writes tables to out/, abo
 
 `python demo_model.py --compare` also scores the small model on all 4,009 cars again. It does not run the large one: its line comes from the saved [results/public/metrics.csv](results/public/metrics.csv). If the download fails, save `used_cars.csv` from [the dataset page](https://www.kaggle.com/datasets/taeefnajib/used-car-price-prediction-dataset) and add `--data used_cars.csv`.
 
-The tests use made-up cars and the files of the demo. They need Node for the JavaScript part:
+The tests use made-up cars and the files of the demo. They need Node for the JavaScript part. If Chrome is installed, they also open the page in both languages:
 
 ```bash
 python -m unittest -v

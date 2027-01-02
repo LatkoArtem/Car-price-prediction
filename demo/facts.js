@@ -15,12 +15,13 @@ export function closest(data, rows, car) {
 /**
  * What the listings say about a range. `all`: every one within three years asks more than the range, or every one asks less.
  * `closest`: only the five closest do, and others do not. `few`: there are fewer than five to compare with. Otherwise `usual`.
+ * `mixed`: some of the closest are further away than three years.
  */
 export function judge(data, rows, similar, year, { low, high }) {
-  const around = near(data, rows, year), prices = around.map(i => data.price[i])
+  const around = near(data, rows, year), prices = around.map(i => data.price[i]), mixed = !similar.every(i => around.includes(i))
   const side = list => !list.length ? 0 : list.every(p => p > high) ? 1 : list.every(p => p < low) ? -1 : 0
-  const all = side(prices), some = similar.every(i => around.includes(i)) ? side(similar.map(i => data.price[i])) : 0
-  return { says: all ? 'all' : some ? 'closest' : around.length < 5 ? 'few' : 'usual', above: (all || some) > 0, count: around.length,
+  const all = side(prices), some = mixed ? 0 : side(similar.map(i => data.price[i]))
+  return { says: all ? 'all' : some ? 'closest' : around.length < 5 ? 'few' : 'usual', above: (all || some) > 0, count: around.length, mixed,
     years: [Math.min(...around.map(i => data.year[i])), Math.max(...around.map(i => data.year[i]))], edge: all > 0 ? Math.min(...prices) : Math.max(...prices) }
 }
 
