@@ -10,12 +10,21 @@
 <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
 <meta property="og:title" content="What is this car worth?">
 <meta property="og:description" content="A used car price with an honest range, worked out in your browser.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://latkoartem.github.io/Car-price-prediction/">
+<meta property="og:image" content="https://latkoartem.github.io/Car-price-prediction/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A 2019 Ford F-150 with 45,000 miles: $39,900, range from $33,400 to $47,800">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/inter-tight-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="model.json" as="fetch" crossorigin>
 <link rel="preload" href="cars.json" as="fetch" crossorigin>
 <link rel="modulepreload" href="model.js">
+<link rel="modulepreload" href="facts.js">
 <link rel="stylesheet" href="style.css">
+<noscript><style>.lang, .field, .pair, .main-button, .result, .dock { display: none !important }</style></noscript>
 <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -33,6 +42,16 @@
 <main>
   <form id="form" aria-labelledby="question">
     <h1 id="question" data-t="question">What is this car worth?</h1>
+    <noscript>
+      <div class="failed">
+        <p>The price is worked out by JavaScript in your browser, so this page needs it switched on.</p>
+        <p lang="uk">Ціну рахує JavaScript у вашому браузері, тому його потрібно ввімкнути.</p>
+      </div>
+    </noscript>
+    <div class="failed" id="failed" role="alert" hidden>
+      <p><b data-t="broken">The model did not load.</b> <span data-t="brokenWhy">Check the connection and try again.</span></p>
+      <button type="button" class="main-button" id="again" data-t="again">Try again</button>
+    </div>
 
     <div class="pair">
       <div class="field">
@@ -66,14 +85,14 @@
 
     <div class="pair">
       <fieldset class="field">
-        <legend data-t="gearbox">Gearbox</legend>
+        <legend class="label-row"><span data-t="gearbox">Gearbox</span><span class="hint" id="gearbox-hint"></span></legend>
         <div class="switch">
           <label><input type="radio" name="manual" value="0" checked><span data-t="automatic">Automatic</span></label>
           <label><input type="radio" name="manual" value="1"><span data-t="manual">Manual</span></label>
         </div>
       </fieldset>
       <fieldset class="field">
-        <legend data-t="accidents">Accidents</legend>
+        <legend data-t="accidents">Reported accidents</legend>
         <div class="switch">
           <label><input type="radio" name="accident" value="0" checked><span data-t="none">None</span></label>
           <label><input type="radio" name="accident" value="1"><span data-t="some">1 or more</span></label>
@@ -85,8 +104,8 @@
   </form>
 
   <div class="result" id="result" aria-busy="true">
-    <section class="answer" aria-labelledby="car">
-      <h2 class="car" id="car">&nbsp;</h2>
+    <section class="answer" id="answer" aria-labelledby="car">
+      <h2 class="car" id="car">&nbsp;<small data-t="loading">Loading the model…</small></h2>
       <p class="price" id="price" aria-hidden="true"><span class="ghost"></span></p>
       <p class="visually-hidden" id="spoken" role="status"></p>
       <div class="scale" id="scale"></div>
@@ -102,6 +121,7 @@
     <section aria-labelledby="chart-title">
       <h2 id="chart-title" data-t="chart">Price by mileage and year</h2>
       <p class="sub" id="chart-sub"></p>
+      <p class="chart-now" id="chart-now"></p>
       <div class="chart" id="chart"></div>
     </section>
 
@@ -125,11 +145,10 @@
   <p class="code-again"><a href="https://github.com/LatkoArtem/Car-price-prediction" data-t="code">Code on GitHub</a></p>
 </footer>
 
-<button type="button" class="dock" id="dock" hidden>
-  <span class="dock-car" id="dock-car"></span>
+<button type="button" class="dock" id="dock" disabled>
+  <span class="dock-car" id="dock-car" data-t="loading">Loading the model…</span>
   <span class="dock-price" id="dock-price"></span>
   <span class="dock-range" id="dock-range"></span>
 </button>
-<noscript><p class="broken">The price is worked out by JavaScript in your browser, so this page needs it switched on.</p></noscript>
 </body>
 </html>

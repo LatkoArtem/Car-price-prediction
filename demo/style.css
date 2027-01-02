@@ -6,7 +6,7 @@
   --page: #fff; --field: #f3f3f3; --field-hover: #eaeaea; --line: #e2e2e2; --axis: #cfcfcf;
   --text: #000; --text-2: #4b4b4b; --text-3: #666;
   --solid: #000; --on-solid: #fff; --solid-hover: #2b2b2b;
-  --up: #000; --down: #b1b1b1; --listing: #a3a3a3;
+  --up: #000; --down: #b1b1b1; --listing: #949494; --other: #7d7d7d; --pale: #8f8f8f;
   --this: #276ef1; --this-soft: rgb(39 110 241 / .13);
   --radius: 8px; --gap: 20px; --section: 72px;
   --body: 16px; --small: 14px; --title: 28px;
@@ -17,7 +17,7 @@
     --page: #0a0a0a; --field: #1f1f1f; --field-hover: #2a2a2a; --line: #2e2e2e; --axis: #4a4a4a;
     --text: #fff; --text-2: #c4c4c4; --text-3: #9c9c9c;
     --solid: #fff; --on-solid: #000; --solid-hover: #dadada;
-    --up: #fff; --down: #6e6e6e; --listing: #808080;
+    --up: #fff; --down: #6e6e6e; --listing: #808080; --other: #8f8f8f; --pale: #767676;
     --this: #5b91f5; --this-soft: rgb(91 145 245 / .2);
   }
 }
@@ -47,19 +47,21 @@ a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px }
 
 /* ---- form */
 main { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 0 96px; align-items: start; padding-top: 24px }
-#form { display: grid; gap: var(--gap) }
-@media (min-height: 830px) { #form { position: sticky; top: 24px } }
+/* The form stays in sight on any desktop screen. The padding is room for the focus rings, which a scrolling box would cut. */
+#form { display: grid; gap: var(--gap); position: sticky; top: 18px; max-height: calc(100dvh - 36px); overflow-y: auto; margin: -6px; padding: 6px }
 h1 { font-size: 52px; line-height: 1; font-weight: 700; letter-spacing: -.035em; margin-bottom: 16px; text-wrap: balance }
 :lang(uk) h1 { letter-spacing: -.025em }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px }
 .field { min-width: 0 }
 label, legend { font-size: var(--small); font-weight: 500; line-height: 20px }
 .field > label, legend, .label-row { display: block; margin-bottom: 6px; padding: 0 }
-.label-row { display: flex; justify-content: space-between; gap: 12px }
+.label-row { display: flex; width: 100%; justify-content: space-between; gap: 12px }
+legend.label-row { justify-content: flex-start; gap: 8px }
 .hint { font-size: var(--small); line-height: 20px; color: var(--text-3); text-align: right }
 .box { position: relative; height: 56px; background: var(--field); border-radius: var(--radius); display: flex; align-items: center; transition: background var(--quick) }
 .box:hover { background: var(--field-hover) }
-.box:focus-within { background: var(--page); box-shadow: inset 0 0 0 2px var(--text) }
+.box:is(:focus-within, :has([aria-invalid=true])) { background: var(--page); box-shadow: inset 0 0 0 2px var(--text) }
+.field:has([aria-invalid=true]) .hint { color: var(--text); font-weight: 600 }
 .box select, .box input { width: 100%; height: 100%; min-width: 0; border: 0; border-radius: var(--radius); background: none; padding: 0 16px; font-size: 18px; font-weight: 500; outline: 0 }
 .box select { appearance: none; padding-right: 40px; text-overflow: ellipsis; cursor: pointer }
 .box option { background: var(--page); color: var(--text) }
@@ -81,22 +83,28 @@ input[type=range]:disabled { opacity: .35; cursor: default }
 .switch label:hover span { color: var(--text) }
 .switch :checked + span { background: var(--solid); color: var(--on-solid) !important }
 .switch :focus-visible + span { outline: 3px solid var(--this); outline-offset: 2px }
-.switch :disabled + span { color: var(--text-3); text-decoration: line-through; cursor: not-allowed }
+.switch :disabled + span { color: var(--text-3) !important; opacity: .6; cursor: not-allowed }
 
-.main-button { min-height: 56px; padding: 8px 20px; border-radius: var(--radius); background: var(--solid); color: var(--on-solid); font-size: 17px; font-weight: 600; transition: background var(--quick), transform var(--quick) var(--ease) }
+.main-button { text-wrap: balance; line-height: 1.3; min-height: 56px; padding: 8px 20px; border-radius: var(--radius); background: var(--solid); color: var(--on-solid); font-size: 17px; font-weight: 600; transition: background var(--quick), transform var(--quick) var(--ease) }
 .main-button:hover { background: var(--solid-hover) }
 .main-button:active { transform: scale(.985) }
 .main-button:disabled { background: var(--field); color: var(--text-3); cursor: default }
 
+.failed { padding: 16px 20px; background: var(--field); border-radius: var(--radius) }
+.failed p + p { margin-top: 12px }
+.failed .main-button { width: 100%; margin-top: 16px; background: var(--solid); color: var(--on-solid) }
+.broken :is(.field, .pair, #test, .result, .dock) { display: none }
+
 /* ---- answer */
 .result { display: grid; gap: var(--section); min-width: 0; padding-bottom: var(--section) }
 .result > section { min-width: 0 }
+.result[aria-busy] > :not(.answer) { visibility: hidden }
 h2 { text-wrap: balance; font-size: var(--title); line-height: 1.15; font-weight: 700; letter-spacing: -.025em }
 .sub { text-wrap: pretty; margin-top: 6px; color: var(--text-2); max-width: 62ch }
 .car { scroll-margin-top: 20px; font-size: 20px; font-weight: 600; letter-spacing: -.01em; line-height: 28px }
 .car small { display: block; font-size: var(--body); font-weight: 400; letter-spacing: 0; line-height: 24px; color: var(--text-2); min-height: 24px }
 .answer { container-type: inline-size }
-.price { --chars: 7; font-size: min(148px, calc(100cqw / (var(--chars) * .56))); height: 148px; line-height: 148px; font-weight: 700; letter-spacing: -.055em; margin-left: -.04em; white-space: nowrap }
+.price { --chars: 7; font-size: min(148px, calc(100cqw / (var(--chars) * .56))); height: 148px; line-height: 148px; font-weight: 700; letter-spacing: -.035em; font-variant-numeric: proportional-nums; margin-left: -.04em; white-space: nowrap; transition: color var(--quick) }
 .ghost { display: inline-block; width: 60%; height: 96px; vertical-align: middle; border-radius: var(--radius); background: var(--field) }
 
 .scale { position: relative; height: 108px; margin-top: 20px }
@@ -106,11 +114,18 @@ h2 { text-wrap: balance; font-size: var(--title); line-height: 1.15; font-weight
 .scale .here { top: 23px; width: 28px; height: 28px; border-radius: 50%; background: var(--this); border: 4px solid var(--page) }
 .scale .dot { top: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--listing); transition: background var(--quick), scale var(--quick) }
 .scale .dot.on { background: var(--text); scale: 1.4 }
-.scale .end { top: 54px; font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; text-align: center }
+.scale .end { translate: 0 0; left: clamp(0px, var(--at) - 50px, 100% - 100px); width: 100px; top: 54px; font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; text-align: center }
 .scale .end small { display: block; font-size: var(--small); font-weight: 400; letter-spacing: 0; line-height: 20px; color: var(--text-3) }
 .scale .asked { top: 14px; width: 3px; height: 38px; background: var(--text); border-radius: 2px; outline: 2px solid var(--page) }
+.scale .far { top: -20px; translate: 0 0; font-size: var(--small); line-height: 20px; font-weight: 600; white-space: nowrap }
+.scale .far.left { left: 0 } .scale .far.right { right: 0 }
 .note { color: var(--text-2); max-width: 62ch; min-height: 48px }
 .note b { font-weight: 600; color: var(--text) }
+/* The listings say otherwise: the price steps back and the reason steps forward */
+.doubt .price { color: var(--pale) }
+.doubt .band { background: var(--page); box-shadow: inset 0 0 0 2px var(--pale) }
+.doubt .note { display: flex; gap: 14px; max-width: none; margin-top: 8px; padding: 16px 20px; background: var(--field); border-radius: var(--radius); color: var(--text) }
+.note svg { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
 .checked { margin-top: 20px; padding: 16px 20px; background: var(--field); border-radius: var(--radius); font-size: 17px; line-height: 26px }
 .checked b { font-weight: 700 }
 .checked i { display: inline-block; width: 3px; height: 20px; margin: 0 7px 0 3px; vertical-align: -4px; border-radius: 2px; background: var(--text) }
@@ -131,16 +146,21 @@ h2 { text-wrap: balance; font-size: var(--title); line-height: 1.15; font-weight
 .why .total .what, .why .total .money { font-weight: 700 }
 
 /* ---- chart */
-.chart { position: relative; margin-top: 20px; height: 340px; touch-action: pan-y; cursor: crosshair }
+.chart-now { display: flex; align-items: baseline; gap: 10px; margin-top: 16px; color: var(--text-2) }
+.chart-now::before { content: ''; width: 12px; height: 12px; border-radius: 50%; background: var(--this) }
+.chart-now b { font-size: 20px; line-height: 28px; font-weight: 700; letter-spacing: -.01em; color: var(--text) }
+.chart { position: relative; margin-top: 12px; height: 340px; touch-action: pan-y; cursor: crosshair }
 .chart svg { display: block; width: 100%; height: 100%; overflow: visible }
 .chart text { font-size: 13px; fill: var(--text-3) }
 .chart .grid { stroke: var(--line) }
 .chart .year { font-size: 14px; font-weight: 500; fill: var(--text-2); paint-order: stroke; stroke: var(--page); stroke-width: 5px }
 .chart .year.this { fill: var(--text); font-weight: 700 }
-.chart path { fill: none; stroke: var(--axis); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round }
+.chart path { fill: none; stroke: var(--other); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round }
 .chart path.this { stroke: var(--this); stroke-width: 3 }
 .chart path.area { fill: var(--this-soft); stroke: none }
+.chart .other { stroke-dasharray: 2 6 }
 .chart .listing { fill: var(--listing); stroke: var(--page); stroke-width: 1.5 }
+.chart path.listing { fill: var(--text-2) }
 .chart .listing.on { fill: var(--text) }
 .chart .now { fill: var(--this); stroke: var(--page); stroke-width: 3 }
 .chart .cross { stroke: var(--text); stroke-width: 1 }
@@ -162,17 +182,31 @@ h2 { text-wrap: balance; font-size: var(--title); line-height: 1.15; font-weight
 .trust { width: 100%; margin-top: 16px; border-collapse: collapse }
 .trust th, .trust td { padding: 12px 0 12px 16px; border-top: 1px solid var(--line); text-align: right; font-weight: 500 }
 .trust :is(th, td):first-child { text-align: left; padding-left: 0 }
+.trust tbody th { white-space: nowrap }
 .trust thead th { border: 0; font-size: var(--small); font-weight: 400; color: var(--text-3); padding-block: 0 8px; vertical-align: bottom }
 .trust tbody tr:last-child > * { border-bottom: 1px solid var(--line) }
 
 footer { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 96px; padding-block: 32px 48px; color: var(--text-2); font-size: 15px }
 .code-again { display: none }
 footer::before { content: ''; grid-column: 1 / -1; height: 1px; background: var(--line) }
-.broken { padding: 24px; text-align: center }
+
+/* ---- a laptop: the whole form fits under the browser bars */
+@media (max-height: 829px) and (min-width: 861px) {
+  :root { --gap: 14px }
+  h1 { font-size: 40px; margin-bottom: 4px }
+  .box, .switch { height: 48px } .main-button { min-height: 48px }
+  .field > label, legend, .label-row { margin-bottom: 4px }
+}
+@media (max-height: 709px) and (min-width: 861px) {
+  :root { --gap: 10px }
+  .top { height: 56px } main { padding-top: 8px }
+  h1 { font-size: 32px }
+  .box, .switch { height: 44px } .main-button { min-height: 44px }
+}
 
 /* ---- the price stays in sight on a phone while the form changes */
 .dock { display: none }
-@media (max-width: 1100px) { main { grid-template-columns: 340px minmax(0, 1fr); gap: 0 48px } h1 { font-size: 44px } .why li { grid-template-columns: 170px minmax(0, 1fr) 84px; gap: 16px } }
+@media (max-width: 1100px) { main { grid-template-columns: 340px minmax(0, 1fr); gap: 0 48px } h1 { font-size: 44px } .why li { grid-template-columns: 184px minmax(0, 1fr) 84px; gap: 16px } .why .total { font-size: var(--body) } }
 @media (max-width: 860px) {
   :root { --section: 56px; --title: 26px }
   .top, main, footer { padding-inline: 16px }
@@ -181,7 +215,7 @@ footer::before { content: ''; grid-column: 1 / -1; height: 1px; background: var(
   .code { display: none } .code-again { display: block }
   .main-button { background: var(--field); color: var(--text) } .main-button:hover { background: var(--field-hover) }
   main { grid-template-columns: minmax(0, 1fr); gap: 48px; padding-top: 12px }
-  #form { position: static }
+  #form { position: static; max-height: none; overflow: visible; margin: 0; padding: 0 }
   h1 { font-size: clamp(40px, 12vw, 60px); margin-bottom: 8px }
   .price { font-size: min(120px, calc(100cqw / (var(--chars) * .56))); height: 1.1em; line-height: 1.1em }
   .ghost { height: .7em }
@@ -190,6 +224,7 @@ footer::before { content: ''; grid-column: 1 / -1; height: 1px; background: var(
   .dock.away { translate: 0 100%; visibility: hidden }
   .dock-car { font-size: 15px; font-weight: 600; line-height: 22px; overflow-wrap: anywhere }
   .dock-range { grid-column: 1; font-size: var(--small); line-height: 20px; opacity: .75 }
+  .dock.doubt .dock-range { opacity: 1; font-weight: 600 } .dock.doubt .dock-price { opacity: .6 }
   .dock-price { grid-column: 2; grid-row: 1 / 3; font-size: 34px; line-height: 40px; font-weight: 700; letter-spacing: -.04em }
 }
 @media (max-width: 560px) {
@@ -197,7 +232,8 @@ footer::before { content: ''; grid-column: 1 / -1; height: 1px; background: var(
   .why .what { padding: 0 } .why .money { grid-column: 2; grid-row: 1 }
   .why .track { grid-column: 1 / -1; height: 20px } .why .track i { top: 6px; height: 12px } .why .track i:is(.this, .start) { top: 2px; height: 18px }
   .chart { height: 300px }
-  .similar .cost { font-size: 20px }
+  .trust th, .trust td { padding-left: 10px }
+  .similar .cost { grid-row: 1; font-size: 20px } .similar span { grid-column: 1 / -1 }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important } }
 @media (forced-colors: active) { .scale .band, .scale .here, .scale .dot, .why .track i, .switch :checked + span { forced-color-adjust: none } }
